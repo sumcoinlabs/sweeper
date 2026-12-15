@@ -1,5 +1,16 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import {NativeModules, Platform} from 'react-native';
 import TcpSocket from 'react-native-tcp-socket';
+import {errorMessage, withTimeout} from './reliability';
+
+function validPort(port: number): boolean {
+  return Number.isInteger(port) && port > 0 && port <= 65535;
+}
+
+function boundedTimeout(timeoutMs: number, fallback: number): number {
+  const value = Number(timeoutMs);
+  return Number.isFinite(value) && value > 0 ? Math.min(value, 10000) : fallback;
+}
 
 export type TcpOpenResult = {
   ip: string;
@@ -58,19 +69,42 @@ export async function scanTcpTargets(
   targets: string[],
   timeoutMs = 400,
 ): Promise<TcpOpenResult[]> {
-  if (Platform.OS === 'ios' && nativeModule?.scanTcpTargets) {
-    const raw = await nativeModule.scanTcpTargets(targets, timeoutMs);
-    if (!Array.isArray(raw)) return [];
+  timeoutMs = boundedTimeout(timeoutMs, 400);
+  targets = (Array.isArray(targets) ? targets : []).filter(
+    target => typeof target === 'string' && target.includes(':'),
+  );
 
-    return raw
+  if (Platform.OS === 'ios' && nativeModule?.scanTcpTargets) {
+    let raw: unknown;
+
+    try {
+      // The native sweep runs many probes in parallel; allow generous time
+      // but never hang forever.
+      raw = await withTimeout(
+        nativeModule.scanTcpTargets(targets, timeoutMs),
+        Math.max(30000, Math.ceil(targets.length / 32) * (timeoutMs + 100) + 10000),
+        'Native TCP sweep',
+      );
+    } catch (error) {
+      console.warn(
+        `[SWEEPER][WIFI][TCP] native sweep failed, using socket fallback: ${errorMessage(error)}`,
+      );
+      raw = null;
+    }
+
+    if (raw !== null) {
+      if (!Array.isArray(raw)) return [];
+
+      return raw
       .map(item => {
         if (!item || typeof item !== 'object') return null;
         const row = item as Record<string, unknown>;
         const ip = typeof row.ip === 'string' ? row.ip : '';
         const port = Number(row.port);
-        return ip && Number.isFinite(port) ? {ip, port} : null;
+        return ip && validPort(port) ? {ip, port} : null;
       })
       .filter((item): item is TcpOpenResult => item !== null);
+    }
   }
 
   const output: TcpOpenResult[] = [];
@@ -84,7 +118,7 @@ export async function scanTcpTargets(
 
         const [host, portText] = targets[index].split(':');
         const port = Number(portText);
-        if (!host || !Number.isFinite(port)) continue;
+        if (!host || !validPort(port)) continue;
 
         if (await fallbackProbe(host, port, timeoutMs)) {
           output.push({ip: host, port});
@@ -149,14 +183,23 @@ export async function exchangeTcp(
   payload: string,
   timeoutMs = 1000,
 ): Promise<string> {
+  timeoutMs = boundedTimeout(timeoutMs, 1000);
+  if (!host || !validPort(port)) return '';
+
   if (Platform.OS === 'ios' && nativeModule?.exchangeTcp) {
-    const raw = await nativeModule.exchangeTcp(
-      host,
-      port,
-      payload,
-      timeoutMs,
-    );
-    return typeof raw === 'string' ? raw : '';
+    try {
+      const raw = await withTimeout(
+        nativeModule.exchangeTcp(host, port, payload, timeoutMs),
+        timeoutMs + 3000,
+        'Native TCP exchange',
+      );
+      return typeof raw === 'string' ? raw : '';
+    } catch (error) {
+      // Fingerprinting is best-effort: fall back to the JS socket path.
+      console.warn(
+        `[SWEEPER][WIFI][TCP] native exchange failed for ${host}:${port}, using socket fallback: ${errorMessage(error)}`,
+      );
+    }
   }
 
   return fallbackExchange(host, port, payload, timeoutMs);

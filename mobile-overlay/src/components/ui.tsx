@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import React, {type PropsWithChildren} from 'react';
 import {
   ActivityIndicator,

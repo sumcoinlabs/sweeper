@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"

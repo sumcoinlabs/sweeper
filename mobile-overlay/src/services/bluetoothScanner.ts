@@ -1,6 +1,14 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import {PermissionsAndroid, Platform} from 'react-native';
 import {BleManager, type Device, type State} from '@sfourdrinier/react-native-ble-plx';
 import {BLE_SCAN_DURATION_MS} from '../config';
+import {
+  BLE_MAX_SCAN_RESTARTS,
+  bleErrorCode,
+  bleRestartBackoff,
+  classifyBleScanError,
+} from './bleRecovery';
+import {backoffDelay, errorMessage, withTimeout} from './reliability';
 import type {
   BleAssessment,
   BleDeviceFinding,
@@ -16,6 +24,19 @@ import {
 } from './bleFingerprints';
 
 const manager = new BleManager();
+
+// Only one scan may own the radio at a time. Holds the cancel hook of the
+// scan in progress so a second call or an unmounting screen can stop it.
+let activeScanCancel: ((reason?: Error) => void) | null = null;
+
+// Use console directly so this module stays usable without the file logger.
+const scanInfo = (...args: unknown[]) => console.log(...args);
+const scanWarn = (...args: unknown[]) => console.warn(...args);
+
+/** Stops the Bluetooth scan in progress, keeping any samples collected. */
+export function cancelBluetoothScan(reason?: string): void {
+  activeScanCancel?.(reason ? new Error(reason) : undefined);
+}
 
 type ObservedBleDevice = {
   device: Device;
@@ -70,7 +91,20 @@ function stateError(state: keyof typeof State): Error | null {
 }
 
 async function waitForUsableState(timeoutMs = 4000): Promise<void> {
-  const current = await manager.state();
+  let current: keyof typeof State;
+
+  try {
+    current = await withTimeout(
+      manager.state(),
+      Math.min(timeoutMs, 3000),
+      'Bluetooth state query',
+    );
+  } catch (error) {
+    console.warn(`[SWEEPER][BLE][STATE_QUERY_ERROR] ${errorMessage(error)}`);
+    // Fall through to the state listener below, which re-reads the state.
+    current = 'Unknown';
+  }
+
   const immediate = stateError(current);
 
   if (immediate) throw immediate;
@@ -441,7 +475,20 @@ export async function scanBluetooth(
   durationMs = BLE_SCAN_DURATION_MS,
   onCount?: (count: number) => void,
 ): Promise<BleDeviceFinding[]> {
-  const granted = await requestPermissions();
+  if (activeScanCancel) {
+    console.warn('[SWEEPER][BLE] previous scan still active; stopping it first');
+    cancelBluetoothScan('Superseded by a new Bluetooth scan.');
+  }
+
+  let granted = false;
+
+  try {
+    granted = await requestPermissions();
+  } catch (error) {
+    throw new Error(
+      `Bluetooth permission request failed: ${errorMessage(error)}`,
+    );
+  }
 
   if (!granted) {
     throw new Error(
@@ -462,61 +509,221 @@ export async function scanBluetooth(
 
   await new Promise<void>((resolve, reject) => {
     let settled = false;
+    let paused = false;
+    let restarts = 0;
+    let restartTimer: ReturnType<typeof setTimeout> | null = null;
+    let stateSubscription: {remove: () => void} | null = null;
+    const deadline = Date.now() + durationMs;
+
+    // ble-plx replaces (without removing) its scan listener when
+    // startDeviceScan is called twice, so always stop before (re)starting.
+    const stopScan = async () => {
+      try {
+        await withTimeout(
+          manager.stopDeviceScan(),
+          2000,
+          'Bluetooth stopDeviceScan',
+        );
+      } catch (error) {
+        scanWarn(
+          `[SWEEPER][BLE][STOP_ERROR] ${errorMessage(error)}`,
+        );
+      }
+    };
 
     const finish = (error?: Error) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      void manager.stopDeviceScan().catch(() => {});
+      if (restartTimer) clearTimeout(restartTimer);
+      try {
+        stateSubscription?.remove();
+      } catch {}
+      if (activeScanCancel === cancel) activeScanCancel = null;
+      stopScan().catch(() => {});
+
+      if (error && observations.size > 0) {
+        // Keep the RSSI samples already collected instead of discarding
+        // the whole sweep because the radio dropped near the end.
+        scanWarn(
+          `[SWEEPER][BLE][PARTIAL] returning ${observations.size} records after error: ${error.message}`,
+        );
+        resolve();
+        return;
+      }
+
       error ? reject(error) : resolve();
     };
 
-    const timer = setTimeout(
-      () => finish(),
-      durationMs,
-    );
+    const cancel = (reason?: Error) => {
+      scanInfo(
+        `[SWEEPER][BLE] scan cancelled${reason ? `: ${reason.message}` : ''}`,
+      );
+      finish();
+    };
+    activeScanCancel = cancel;
 
-    manager
-      .startDeviceScan(
-        null,
-        {allowDuplicates: true},
-        (error, device) => {
-          if (error) {
-            finish(
-              new Error(
-                error.message ||
-                  'Bluetooth scanning could not start on this device.',
+    const timer = setTimeout(() => {
+      finish(
+        paused
+          ? stateError('PoweredOff') ||
+              new Error('Bluetooth turned off during the scan.')
+          : undefined,
+      );
+    }, durationMs);
+
+    const handleScanError = (error: unknown) => {
+      if (settled) return;
+
+      const action = classifyBleScanError(error, Platform.OS);
+      scanWarn(
+        `[SWEEPER][BLE][SCAN_ERROR] action=${action} code=${
+          bleErrorCode(error) ?? 'n/a'
+        } message=${errorMessage(error)}`,
+      );
+
+      if (action === 'fatal') {
+        finish(
+          new Error(
+            errorMessage(
+              error,
+              'Bluetooth scanning could not start on this device.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      if (action === 'wait_for_power') {
+        paused = true;
+        stopScan().catch(() => {});
+        return;
+      }
+
+      scheduleRestart('scan_error', error);
+    };
+
+    const startScan = () => {
+      if (settled || paused) return;
+
+      manager
+        .startDeviceScan(
+          null,
+          {allowDuplicates: true},
+          (error, device) => {
+            if (settled) return;
+
+            if (error) {
+              handleScanError(error);
+              return;
+            }
+
+            if (!device) return;
+
+            const isNew = !observations.has(device.id);
+
+            observations.set(
+              device.id,
+              updateObservation(
+                observations.get(device.id),
+                device,
               ),
             );
-            return;
-          }
 
-          if (!device) return;
+            if (isNew) {
+              onCount?.(observations.size);
+            }
+          },
+        )
+        .catch(handleScanError);
+    };
 
-          const isNew = !observations.has(device.id);
+    const scheduleRestart = (reason: string, error?: unknown) => {
+      if (settled) return;
 
-          observations.set(
-            device.id,
-            updateObservation(
-              observations.get(device.id),
-              device,
-            ),
-          );
-
-          if (isNew) {
-            onCount?.(observations.size);
-          }
-        },
-      )
-      .catch(error => {
+      if (restarts >= BLE_MAX_SCAN_RESTARTS) {
         finish(
-          error instanceof Error
-            ? error
+          new Error(
+            errorMessage(
+              error,
+              'Bluetooth scanning stopped unexpectedly.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      const delay = backoffDelay(
+        restarts,
+        bleRestartBackoff(Platform.OS),
+      );
+      restarts += 1;
+
+      if (Date.now() + delay >= deadline) {
+        // Not enough of the scan window left; keep what we have.
+        finish(
+          observations.size
+            ? undefined
             : new Error(
-                'Bluetooth scanning could not start.',
+                errorMessage(
+                  error,
+                  'Bluetooth scanning stopped unexpectedly.',
+                ),
               ),
         );
+        return;
+      }
+
+      scanWarn(
+        `[SWEEPER][BLE][RESTART] reason=${reason} attempt=${restarts}/${BLE_MAX_SCAN_RESTARTS} delayMs=${delay} recordsKept=${observations.size}`,
+      );
+
+      stopScan().then(() => {
+        if (settled) return;
+        if (restartTimer) clearTimeout(restartTimer);
+        restartTimer = setTimeout(startScan, delay);
       });
+    };
+
+    try {
+      stateSubscription = manager.onStateChange(state => {
+        if (settled) return;
+
+        if (state === 'PoweredOn') {
+          if (paused) {
+            paused = false;
+            scanInfo('[SWEEPER][BLE] adapter powered on again; resuming scan');
+            scheduleRestart('adapter_on');
+          }
+          return;
+        }
+
+        if (state === 'PoweredOff' || state === 'Resetting') {
+          if (!paused) {
+            paused = true;
+            scanWarn(
+              `[SWEEPER][BLE] adapter state=${state}; pausing scan, keeping ${observations.size} records`,
+            );
+            stopScan().catch(() => {});
+          }
+          return;
+        }
+
+        if (state === 'Unauthorized' || state === 'Unsupported') {
+          finish(
+            stateError(state) ||
+              new Error('Bluetooth became unavailable during the scan.'),
+          );
+        }
+      }, false);
+    } catch (error) {
+      // State monitoring is a recovery aid only; the scan can still run.
+      scanWarn(
+        `[SWEEPER][BLE][STATE_MONITOR_ERROR] ${errorMessage(error)}`,
+      );
+    }
+
+    startScan();
   });
 
   const results = [...observations.values()]

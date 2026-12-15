@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 const CAMERA_NAME_HINTS = [
   'camera', 'cam', 'ipc', 'ipcam', 'wyze', 'arlo', 'ring', 'eufy',
   'hikvision', 'dahua', 'reolink', 'amcrest', 'ezviz', 'foscam', 'nest cam',

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 export type OpticalMode = 'lens' | 'ir';
 
 export type OpticalCandidate = {
@@ -147,11 +148,10 @@ export function analyzeOpticalLumaPlane(
     return empty;
   }
 
-  // About 120 cells across the short edge keeps enough spatial detail for a
-  // tiny lens glint without doing full-resolution CPU work.
+  // Higher sampling detail for small lens glints.
   const step = Math.max(
     2,
-    Math.floor(Math.min(width, height) / 120),
+    Math.floor(Math.min(width, height) / 115),
   );
   const gridWidth = Math.floor(width / step);
   const gridHeight = Math.floor(height / step);
@@ -213,7 +213,7 @@ export function analyzeOpticalLumaPlane(
   // camera lens remain detectable at a little more distance.
   const threshold = Math.min(
     250,
-    Math.max(150, ambient + 58),
+    Math.max(185, ambient + 78),
   );
 
   const edgeX = Math.max(1, Math.floor(gridWidth * 0.025));
@@ -430,7 +430,7 @@ export function analyzeOpticalLumaPlane(
         x: clamp01(centerX / gridWidth),
         y: clamp01(centerY / gridHeight),
         score: clamp01(score),
-        area: cells * step * step,
+        area: cells * step * step * (360 * 480) / (width * height),
         circularity,
         fill,
         aspect,

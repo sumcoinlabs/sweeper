@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import type {SweepSession, RiskResult} from '../types';
 
 const cameraPorts = new Set([554, 8554, 37777, 34567]);

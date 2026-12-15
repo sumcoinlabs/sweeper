@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
+import {scanInfo, scanWarn} from '../services/scanLog';
+// SAFETEED_SCAN_LOG_V2
 import React, {
   forwardRef,
   memo,
@@ -10,6 +13,8 @@ import React, {
 } from 'react';
 import {
   Animated,
+  AppState,
+  Alert,
   Pressable,
   StyleSheet,
   Text,
@@ -18,6 +23,16 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Sound from 'react-native-sound';
+import {recognizeCamerasOffline, type CameraClue} from '../services/localCameraDetector';
+// SAFETEED_DFINE_OBJ365_MSORT_V4
+// SAFETEED_QUIET_SCAN_20261009
+// SAFETEED_USABLE_SCAN_V2
+// SAFETEED_LIVE_FIX_20261009
+// SAFETEED_PASSIVE_TARGET_LOCK_V1
+// SAFETEED_AI_FEEDBACK_V1
+// SAFETEED_ASYNC_PERF_V1_ROLLED_BACK
+// SAFETEED_FRAME_LOAD_V1
+// SAFETEED_SCAN_STAGE_TIMING_V1
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Camera,
@@ -43,21 +58,22 @@ import {
   type OpticalFrameAnalysis,
   type OpticalMode,
 } from '../services/lensCv';
+import {backoffDelay, errorMessage, withTimeout} from '../services/reliability';
 import type {EvidencePhoto} from '../types';
 
 const ANALYSIS_WIDTH = 180;
 const ANALYSIS_HEIGHT = 240;
-const FRAME_TARGET_WIDTH = 360;
-const FRAME_TARGET_HEIGHT = 480;
+const FRAME_TARGET_WIDTH = 200;
+const FRAME_TARGET_HEIGHT = 266;
 const SCAN_SIZE = 292;
-const POSSIBLE_HOLD_MS = 600;
+const POSSIBLE_HOLD_MS = 300;
 const STRONG_HOLD_MS = 800;
 const STEADY_STRONG_HOLD_MS = 900;
 const STABLE_STRONG_HOLD_MS = 900;
-const LOCK_MEMORY_MAX_MS = 5200;
+const LOCK_MEMORY_MAX_MS = 1000;
 const LOCK_DIVERGENCE_FRAMES = 3;
-const POSSIBLE_SOUND_COOLDOWN_MS = 1800;
-const STRONG_SOUND_COOLDOWN_MS = 2400;
+const POSSIBLE_SOUND_COOLDOWN_MS = 9000;
+const STRONG_SOUND_COOLDOWN_MS = 9000;
 
 type StableOpticalState = {
   candidate: OpticalCandidate | null;
@@ -99,14 +115,60 @@ type LockedTargetMemory = {
   missFrames: number;
 };
 
+const CAMERA_MAX_RECOVERIES = 3;
+const CAPTURE_TIMEOUT_MS = 10000;
+
+function interruptionLabel(reason: string): string {
+  switch (reason) {
+    case 'video-device-in-use-by-another-client':
+      return 'Camera paused: another app is using the camera.';
+    case 'video-device-not-available-in-background':
+    case 'video-device-not-available-with-multiple-foreground-apps':
+      return 'Camera paused while Sweeper is not in the foreground.';
+    case 'video-device-not-available-due-to-system-pressure':
+      return 'Camera paused: the phone is too hot or busy. It resumes automatically.';
+    default:
+      return 'Camera paused. It resumes automatically.';
+  }
+}
+
+const cameraFallbackStyles = StyleSheet.create({
+  center: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  text: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  button: {
+    marginTop: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#ffffff',
+  },
+  buttonText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+});
+
 type CameraHostHandle = {
-  capture: () => Promise<string>;
+  capture: (quiet?: boolean) => Promise<string>;
 };
 
 type CameraHostProps = {
   mode: OpticalMode;
   position: 'front' | 'back';
   torchOn: boolean;
+  zoom: number;
   onAnalysis: (analysis: OpticalFrameAnalysis) => void;
   onPipelineIssue: (message: string) => void;
 };
@@ -118,12 +180,80 @@ const CameraHost = memo(
         mode,
         position,
         torchOn,
+        zoom,
         onAnalysis,
         onPipelineIssue,
       },
       ref,
     ) {
       const device = useCameraDevice(position);
+
+      // SWEEPER_CAMERA_RECOVERY_V1
+      // Pause the session outside the foreground, surface interruptions
+      // (calls, another app taking the camera, system pressure) and remount
+      // the camera with bounded backoff after session errors.
+      const [appActive, setAppActive] = useState(
+        AppState.currentState === 'active',
+      );
+      const [sessionKey, setSessionKey] = useState(0);
+      const [interruption, setInterruption] = useState<string | null>(null);
+      const [fatalError, setFatalError] = useState<string | null>(null);
+      const errorCountRef = useRef(0);
+      const lastErrorAtRef = useRef(0);
+      const recoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+        null,
+      );
+
+      useEffect(() => {
+        const subscription = AppState.addEventListener('change', next => {
+          setAppActive(next === 'active');
+        });
+
+        return () => {
+          subscription.remove();
+          if (recoveryTimerRef.current) {
+            clearTimeout(recoveryTimerRef.current);
+            recoveryTimerRef.current = null;
+          }
+        };
+      }, []);
+
+      useEffect(() => {
+        if (!device) {
+          onPipelineIssue(`no ${position} camera device available`);
+        }
+      }, [device, onPipelineIssue, position]);
+
+      const handleCameraError = useCallback((error: unknown) => {
+        const message = errorMessage(error, 'Camera error');
+        errorCountRef.current += 1;
+        lastErrorAtRef.current = Date.now();
+        const attempt = errorCountRef.current;
+
+        scanWarn(
+          `[SWEEPER][OPTICAL][CAMERA_ERROR] attempt=${attempt} ${message}`,
+        );
+
+        if (recoveryTimerRef.current) return;
+
+        if (attempt > CAMERA_MAX_RECOVERIES) {
+          setFatalError(message);
+          return;
+        }
+
+        const delay = backoffDelay(attempt - 1, {baseMs: 600, maxMs: 5000});
+        recoveryTimerRef.current = setTimeout(() => {
+          recoveryTimerRef.current = null;
+          setSessionKey(key => key + 1);
+        }, delay);
+      }, []);
+
+      const retryCamera = useCallback(() => {
+        errorCountRef.current = 0;
+        setFatalError(null);
+        setInterruption(null);
+        setSessionKey(key => key + 1);
+      }, []);
 
       const photoOutput = usePhotoOutput({
         qualityPrioritization: 'balanced',
@@ -141,7 +271,7 @@ const CameraHost = memo(
 
       useEffect(() => {
         if (resizerError) {
-          console.log(
+          scanInfo(
             `[SWEEPER][OPTICAL][RESIZER_ERROR] ${String(
               resizerError,
             )}`,
@@ -162,15 +292,14 @@ const CameraHost = memo(
             const now = Date.now();
             const last = runtime.__sweeperOpticalLastMs || 0;
 
-            // Lens V4: six analyses per second gives a sub-second warning
-            // while direct Y-plane analysis remains lightweight.
-            if (now - last < 160) {
+            if (now - last < 250) {
               return;
             }
 
             runtime.__sweeperOpticalLastMs = now;
 
             if (mode === 'lens') {
+              const readStartMs = Date.now();
               const planes = frame.getPlanes();
 
               if (planes.length === 0) {
@@ -182,6 +311,8 @@ const CameraHost = memo(
                 yPlane.getPixelBuffer(),
               );
 
+              const readMs = Date.now() - readStartMs;
+              const detectStartMs = Date.now();
               const analysis = analyzeOpticalLumaPlane(
                 pixels,
                 yPlane.width,
@@ -189,6 +320,14 @@ const CameraHost = memo(
                 yPlane.bytesPerRow,
               );
 
+              const measured = analysis as OpticalFrameAnalysis & {
+                scanMs?: number;
+                readMs?: number;
+                detectMs?: number;
+              };
+              measured.scanMs = Date.now() - now;
+              measured.readMs = readMs;
+              measured.detectMs = Date.now() - detectStartMs;
               scheduleOnRN(onAnalysis, analysis);
               return;
             }
@@ -231,8 +370,29 @@ const CameraHost = memo(
                 );
               }
             }
+          } catch (error) {
+            // One bad frame (unreadable plane, detector exception) must never
+            // tear down the frame processor. Report at most every 3 s.
+            const failureRuntime = globalThis as unknown as {
+              __sweeperOpticalLastPipelineIssueMs?: number;
+            };
+            const failedAt = Date.now();
+
+            if (
+              failedAt -
+                (failureRuntime.__sweeperOpticalLastPipelineIssueMs || 0) >
+              3000
+            ) {
+              failureRuntime.__sweeperOpticalLastPipelineIssueMs = failedAt;
+              scheduleOnRN(
+                onPipelineIssue,
+                `frame analysis skipped: ${String(error)}`,
+              );
+            }
           } finally {
-            frame.dispose();
+            try {
+              frame.dispose();
+            } catch {}
           }
 
         },
@@ -251,9 +411,6 @@ const CameraHost = memo(
         dropFramesWhileBusy: true,
         allowDeferredStart: true,
         onFrame: stableOnFrame,
-        onFrameDropped(reason) {
-          onPipelineIssue(`frame-dropped:${reason}`);
-        },
       });
 
       const outputs = useMemo(
@@ -264,12 +421,20 @@ const CameraHost = memo(
       useImperativeHandle(
         ref,
         () => ({
-          capture: async () => {
-            const result =
-              await photoOutput.capturePhotoToFile(
-                {flashMode: 'off'},
+          capture: async (quiet = false) => {
+            const result = await withTimeout(
+              photoOutput.capturePhotoToFile(
+                {flashMode: 'off', enableShutterSound: !quiet},
                 {},
-              );
+              ),
+              CAPTURE_TIMEOUT_MS,
+              'Photo capture',
+            );
+
+            if (!result?.filePath) {
+              throw new Error('The camera returned no photo.');
+            }
+
             return result.filePath;
           },
         }),
@@ -277,27 +442,74 @@ const CameraHost = memo(
       );
 
       if (!device) {
-        return null;
+        return (
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, cameraFallbackStyles.center]}>
+            <Text style={cameraFallbackStyles.text}>
+              {`No ${position} camera is available right now.`}
+            </Text>
+          </View>
+        );
       }
 
       return (
-        <Camera
-          style={StyleSheet.absoluteFill}
-          device={device}
-          isActive
-          outputs={outputs}
-          torchMode={position === 'back' && torchOn ? 'on' : undefined}
-          onError={error => {
-            const message =
-              error instanceof Error
-                ? error.message
-                : String(error);
-
-            console.log(
-              `[SWEEPER][OPTICAL][CAMERA_ERROR] ${message}`,
-            );
-          }}
-        />
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          <Camera
+            key={sessionKey}
+            style={StyleSheet.absoluteFill}
+            device={device}
+            constraints={[{fps: 15}]}
+          zoom={Math.max(
+              device.minZoom,
+              Math.min(device.maxZoom, zoom),
+            )}
+            isActive={appActive && !fatalError}
+            outputs={outputs}
+            torchMode={position === 'back' && torchOn ? 'on' : undefined}
+            onStarted={() => {
+              // Only forget past errors once the session has run cleanly for
+              // a while, so a camera that fails right after starting cannot
+              // loop through remounts forever.
+              if (Date.now() - lastErrorAtRef.current > 10000) {
+                errorCountRef.current = 0;
+              }
+            }}
+            onError={handleCameraError}
+            onInterruptionStarted={reason => {
+              scanInfo(`[SWEEPER][OPTICAL][CAMERA_INTERRUPTED] reason=${String(reason)}`);
+              setInterruption(String(reason));
+            }}
+            onInterruptionEnded={() => {
+              scanInfo('[SWEEPER][OPTICAL][CAMERA_RESUMED]');
+              setInterruption(null);
+            }}
+          />
+          {fatalError ? (
+            <View
+              style={[StyleSheet.absoluteFill, cameraFallbackStyles.center]}>
+              <Text style={cameraFallbackStyles.text}>
+                {`Camera stopped: ${fatalError}`}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={retryCamera}
+                style={cameraFallbackStyles.button}>
+                <Text style={cameraFallbackStyles.buttonText}>
+                  RETRY CAMERA
+                </Text>
+              </Pressable>
+            </View>
+          ) : interruption ? (
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, cameraFallbackStyles.center]}>
+              <Text style={cameraFallbackStyles.text}>
+                {interruptionLabel(interruption)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       );
     },
   ),
@@ -367,6 +579,13 @@ export function CameraAssistScreen({
   const [position, setPosition] =
     useState<'front' | 'back'>('back');
   const [torchOn, setTorchOn] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [cameraClue, setCameraClue] =
+    useState<CameraClue | null>(null);
+  const [aiReady, setAiReady] = useState(false);
+  const [aiChecking, setAiChecking] = useState(false);
+  const autoBusyRef = useRef(false);
+  const manualBusyRef = useRef(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const torchOnRef = useRef(torchOn);
   const soundEnabledRef = useRef(soundEnabled);
@@ -376,6 +595,7 @@ export function CameraAssistScreen({
     useState<StableOpticalState>(emptyStable());
   const [capturing, setCapturing] = useState(false);
   const [message, setMessage] = useState('');
+  const scanFrameCountRef = useRef(0);
 
   const projectCandidate = useCallback(
     (
@@ -441,7 +661,7 @@ export function CameraAssistScreen({
       Sound.MAIN_BUNDLE,
       error => {
         if (error) {
-          console.log(
+          scanInfo(
             `[SWEEPER][OPTICAL][SOUND_ERROR] possible ${error.message}`,
           );
         }
@@ -453,7 +673,7 @@ export function CameraAssistScreen({
       Sound.MAIN_BUNDLE,
       error => {
         if (error) {
-          console.log(
+          scanInfo(
             `[SWEEPER][OPTICAL][SOUND_ERROR] strong ${error.message}`,
           );
         }
@@ -472,7 +692,9 @@ export function CameraAssistScreen({
   }, []);
 
   useEffect(() => {
-    console.log(
+    setCameraClue(null);
+    setAiReady(false);
+    scanInfo(
       `[SWEEPER][OPTICAL][TORCH] requested=${
         torchOn ? 'on' : 'off'
       }`,
@@ -534,12 +756,66 @@ export function CameraAssistScreen({
     setState(reset);
     setMessage('');
 
-    console.log(
+    scanInfo(
       `[SWEEPER][OPTICAL] session mode=${mode} camera=${position} torch=${
         position === 'back' && torchOn ? 'on' : 'off'
       } detector=connected-components`,
     );
   }, [mode, position, torchOn]);
+
+  // Offline AI runs only when requested by the user.
+  const checkSceneWithAI = async () => {
+    if (
+      mode !== 'lens' ||
+      position !== 'back' ||
+      !hasPermission ||
+      autoBusyRef.current ||
+      manualBusyRef.current ||
+      !cameraRef.current
+    ) {
+      return;
+    }
+
+    autoBusyRef.current = true;
+    setAiChecking(true);
+    setAiReady(false);
+    setCameraClue(null);
+
+    scanInfo('[Safeteed][AI][START] single offline scene check');
+
+    try {
+      let rawCameraScore = 0;
+      const clue = await recognizeCamerasOffline(
+        () => cameraRef.current!.capture(true),
+        (score: number) => { rawCameraScore = score; },
+      );
+
+      setCameraClue(clue);
+      setAiReady(true);
+      const resultText = clue
+        ? `A visible ${clue.label.toLowerCase()} is possible. Raw model score: ${rawCameraScore.toFixed(2)}. This is not proof of a hidden camera.`
+        : `The one-photo AI check finished. No clear visible camera match. Best raw score: ${rawCameraScore.toFixed(2)}, below the 0.80 cutoff. This does NOT mean the area is free of hidden cameras.`;
+      Alert.alert('AI CAMERA CHECK', resultText);
+
+      scanInfo(
+        `[Safeteed][AI][RESULT] ${
+          clue
+            ? `${clue.label} score=${clue.score.toFixed(4)} (unverified)`
+            : `no confident camera: raw=${rawCameraScore.toFixed(4)} cutoff=0.80`
+        }`
+      );
+    } catch (error) {
+      setCameraClue(null);
+      scanWarn('[Safeteed][AI][ERROR]', error);
+      Alert.alert(
+        'AI CHECK ERROR',
+        error instanceof Error ? error.message : String(error),
+      );
+    } finally {
+      autoBusyRef.current = false;
+      setAiChecking(false);
+    }
+  };
 
   const onAnalysis = useCallback(
     (analysis: OpticalFrameAnalysis) => {
@@ -547,6 +823,7 @@ export function CameraAssistScreen({
       const now = Date.now();
       const torchActive = torchOnRef.current;
       const soundActive = soundEnabledRef.current;
+      scanFrameCountRef.current += 1;
 
       const inScanner = analysis.candidates.filter(candidate =>
         candidateIsInsideScanner(
@@ -732,7 +1009,7 @@ export function CameraAssistScreen({
       const sizeUsable =
         candidate != null &&
         candidate.area >=
-          (analysis.mode === 'lens' ? 4 : 8) &&
+          (analysis.mode === 'lens' ? 8 : 8) &&
         candidate.area <=
           (analysis.mode === 'lens' ? 180 : 128);
 
@@ -747,7 +1024,7 @@ export function CameraAssistScreen({
       const shapeUsable =
         candidate != null &&
         (analysis.mode !== 'lens' ||
-          candidate.circularity >= (passiveLens ? 0.30 : 0.24));
+          candidate.circularity >= (passiveLens ? 0.60 : 0.50));
 
       const liveVisible =
         candidate != null &&
@@ -757,39 +1034,31 @@ export function CameraAssistScreen({
         streak >=
           (analysis.mode === 'lens'
             ? passiveLens
-              ? 3
-              : 2
+              ? 5
+              : 4
             : 5) &&
         averageScore >=
           (analysis.mode === 'lens'
             ? passiveLens
-              ? 0.66
-              : 0.62
+              ? 0.90
+              : 0.88
             : 0.73);
 
+      // Optical target lock, not confirmed camera identification.
+      // Torch is optional in Lens mode.
       const liveStrong =
         candidate != null &&
         liveVisible &&
         streak >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 7
-              : 5
-            : 9) &&
+          (analysis.mode === 'lens' ? (passiveLens ? 7 : 6) : 9) &&
         averageScore >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 0.79
-              : 0.75
-            : 0.82) &&
+          (analysis.mode === 'lens' ? 0.90 : 0.82) &&
         candidate.circularity >=
           (analysis.mode === 'lens'
-            ? passiveLens
-              ? 0.47
-              : 0.38
+            ? (passiveLens ? 0.67 : 0.56)
             : 0.50) &&
         (analysis.mode === 'lens'
-          ? candidate.area >= (passiveLens ? 10 : 12)
+          ? candidate.area >= 8
           : candidate.colorScore >= 0.40);
 
       let visible = liveVisible;
@@ -1056,7 +1325,7 @@ export function CameraAssistScreen({
         const previousLevel = lastAlertLevelRef.current;
         lastAlertLevelRef.current = alertLevel;
 
-        console.log(
+        scanInfo(
           `[SWEEPER][OPTICAL][ALERT] level=${alertLevel} previous=${previousLevel} mode=${analysis.mode} illumination=${analysis.mode === 'lens' ? (torchActive ? 'active' : 'passive') : 'n/a'} held=${
             held ? 'yes' : 'no'
           } x=${
@@ -1098,28 +1367,21 @@ export function CameraAssistScreen({
           });
         }
 
-        if (
-          analysis.mode === 'lens' &&
-          !held &&
-          alertLevel === 'possible'
-        ) {
-          Vibration.vibrate(35);
-        }
+        // Ordinary glint observations do not vibrate.
       }
 
       if (
-        liveStrong &&
-        now - lastHapticRef.current > 1600
+        soundActive && liveStrong &&
+        now - lastHapticRef.current > 9500
       ) {
         lastHapticRef.current = now;
         Vibration.vibrate([0, 45, 35, 75, 35, 105]);
       }
 
-      if (now - lastLogRef.current > 500) {
+      if (now - lastLogRef.current > 2500) {
         lastLogRef.current = now;
-
-        console.log(
-          `[SWEEPER][OPTICAL][FRAME] mode=${analysis.mode} ambient=${analysis.ambient.toFixed(
+        scanInfo(
+          `[SWEEPER][OPTICAL][FRAME] analyzed=${scanFrameCountRef.current} scanMs=${(analysis as OpticalFrameAnalysis & {scanMs?: number}).scanMs ?? "n/a"} readMs=${(analysis as OpticalFrameAnalysis & {readMs?: number}).readMs ?? "n/a"} detectMs=${(analysis as OpticalFrameAnalysis & {detectMs?: number}).detectMs ?? "n/a"} mode=${analysis.mode} ambient=${analysis.ambient.toFixed(
             1,
           )} contours=${analysis.contours} raw=${analysis.rawCandidates} pool=${
             inScanner.length
@@ -1143,7 +1405,7 @@ export function CameraAssistScreen({
             candidate
               ? candidate.fill.toFixed(2)
               : 'n/a'
-          } torch=${
+          } gates=size:${sizeUsable ? 1 : 0},scene:${sceneUsable ? 1 : 0},shape:${shapeUsable ? 1 : 0} torch=${
             analysis.mode === 'lens' && torchActive
               ? 'on'
               : 'off'
@@ -1186,16 +1448,21 @@ export function CameraAssistScreen({
   );
 
   const onPipelineIssue = useCallback((issue: string) => {
-    console.log(`[SWEEPER][OPTICAL][PIPELINE] ${issue}`);
+    scanWarn(`[Safeteed][PIPELINE] ${issue}`);
   }, []);
 
   const selectLens = () => {
+    setCameraClue(null);
+    setAiReady(false);
     setMode('lens');
     setPosition('back');
     setTorchOn(false);
+    setZoom(1);
   };
 
   const selectIr = () => {
+    setCameraClue(null);
+    setAiReady(false);
     setMode('ir');
     setTorchOn(false);
     // Camera position intentionally does not change. The user decides whether
@@ -1203,8 +1470,9 @@ export function CameraAssistScreen({
   };
 
   const capture = async () => {
-    if (capturing) return;
+    if (capturing || autoBusyRef.current) return;
 
+    manualBusyRef.current = true;
     setCapturing(true);
     setMessage('');
 
@@ -1223,7 +1491,7 @@ export function CameraAssistScreen({
       });
 
       if (state.visible && state.candidate) {
-        console.log(
+        scanInfo(
           `[SWEEPER][OPTICAL] evidence-captured mode=${mode} score=${state.averageScore.toFixed(
             2,
           )} streak=${state.streak} circularity=${state.candidate.circularity.toFixed(
@@ -1241,6 +1509,7 @@ export function CameraAssistScreen({
           : 'Could not save the photo.',
       );
     } finally {
+      manualBusyRef.current = false;
       setCapturing(false);
     }
   };
@@ -1285,12 +1554,18 @@ export function CameraAssistScreen({
         <PrimaryButton
           title="ENABLE CAMERA"
           onPress={async () => {
-            const granted =
-              await requestPermission();
+            try {
+              const granted =
+                await requestPermission();
 
-            if (!granted) {
+              if (!granted) {
+                setMessage(
+                  'Camera permission was not granted. If you declined before, enable Camera for Sweeper in system Settings.',
+                );
+              }
+            } catch (error) {
               setMessage(
-                'Camera permission was not granted.',
+                `Could not request camera permission: ${errorMessage(error)}`,
               );
             }
           }}
@@ -1337,61 +1612,35 @@ export function CameraAssistScreen({
   const alertColor =
     mode === 'lens'
       ? state.strong
-        ? torchOn
-          ? '#ff4d4f'
-          : '#ff7a45'
+        ? '#ff4d4f'
         : '#ffb44d'
       : '#b889ff';
 
-  const statusTitle = state.visible
-    ? mode === 'lens'
-      ? state.strong
-        ? state.held
-          ? 'HOLDING TARGET'
-          : torchOn
-            ? 'TARGET LOCKED'
-            : 'TARGET LOCKED'
-        : torchOn
-          ? 'Possible camera detected'
-          : 'Possible passive reflection'
-      : state.strong
-        ? 'Strong IR light source'
-        : 'Possible IR light source'
-    : mode === 'lens'
-      ? !torchOn
-        ? 'Passive lens scan'
-        : state.ambient < 12
-          ? 'Move closer - return too dim'
-          : 'Sweep slowly'
-      : state.tooBrightForIr
-        ? 'Room is too bright for IR'
-        : 'Scan in a dark room';
+  const statusTitle = mode === 'lens'
+    ? cameraClue
+      ? 'AI CAMERA CANDIDATE (UNVERIFIED)'
+      : state.visible
+        ? state.strong ? 'TARGET LOCK' : 'REFLECTIVE SPOT'
+        : 'SCANNING'
+    : state.visible
+      ? 'POSSIBLE IR LIGHT'
+      : 'IR SCAN ACTIVE';
 
-  const statusBody = state.visible
-    ? mode === 'lens'
-      ? state.strong
-        ? state.held
-          ? 'Optical return briefly lost. Stable-lock memory is holding the last target while the camera remains visually steady; re-aim at that exact point to confirm.'
-          : 'Strong persistent lens-like return LOCKED at the red target. Inspect that exact point and change angle slightly to confirm.'
-        : state.held
-          ? 'Possible return briefly lost. Sweeper is holding the last position momentarily so you can confirm the same point.'
-          : 'Possible lens-like return at the orange target. Keep it centered while you change your angle slowly.'
-      : state.strong
-        ? state.held
-          ? 'Holding the last strong IR point briefly so you can re-aim at the same source.'
-          : 'Strong IR-like source at the purple target. Change angle and verify it before saving evidence.'
-        : state.held
-          ? 'Holding the possible IR source briefly so you can re-aim at the same point.'
-          : 'Possible IR-like source at the purple target. Keep it centered and verify it in darkness.'
-    : mode === 'lens'
-      ? torchOn
-        ? state.ambient < 12
-          ? 'The scene is too dark for a reliable lens call. Move closer so the steady scan light reaches the object.'
-          : 'Stay about 1 to 5 feet from the object and change your angle slowly. Sweeper is looking for one compact return that persists.'
-        : 'Passive mode can flag compact ambient reflections. Turn on the steady scan light and re-aim at the same point for a much higher-confidence confirmation.'
+  const statusBody = mode === 'lens'
+    ? cameraClue
+      ? `${cameraClue.label}: raw model score ${Math.round(cameraClue.score * 100)}%. This is not confirmed. Inspect the object.`
+      : aiChecking
+        ? 'Checking this scene with offline AI...'
+        : state.visible
+          ? state.strong
+            ? 'Optical target tracked. Camera not verified.'
+            : 'Reflection detected. Check its source.'
+          : 'Scan slowly. Use AI CHECK to inspect an object.'
+    : state.visible
+      ? 'Possible infrared light source. Verify directly.'
       : state.tooBrightForIr
-        ? 'Turn the room lights off or make the area darker, then scan again.'
-        : 'Look for small white or purple points from night-vision illuminators. IR visibility varies by iPhone camera.';
+        ? 'Darken the room for infrared scanning.'
+        : 'Look for white or purple IR light in dim conditions.';
 
   return (
     <View style={styles.container}>
@@ -1400,6 +1649,7 @@ export function CameraAssistScreen({
         mode={mode}
         position={position}
         torchOn={torchOn}
+        zoom={zoom}
         onAnalysis={onAnalysis}
         onPipelineIssue={onPipelineIssue}
       />
@@ -1702,6 +1952,31 @@ export function CameraAssistScreen({
           {statusBody}
         </Text>
 
+        {mode === 'lens' ? (
+          <Pressable
+            onPress={() => setZoom(current => current >= 1.9 ? 1 : 2)}
+            style={[styles.aiZoomButton, {alignSelf: 'flex-end'}]}>
+            <Text style={styles.aiTipText}>
+              {zoom >= 1.9 ? '2x ON' : '2x ZOOM'}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        {mode === 'lens' && position === 'back' ? (
+          <Pressable
+            onPress={() => { void checkSceneWithAI(); }}
+            disabled={aiChecking || capturing}
+            style={[
+              styles.toolButton,
+              {flex: 0, minHeight: 44, marginTop: 8},
+            ]}>
+            <Text style={styles.toolText}>
+              {aiChecking
+                ? 'CHECKING OFFLINE AI...'
+                : 'AI PHOTO CHECK'}
+            </Text>
+          </Pressable>
+        ) : null}
         <View style={styles.toolRow}>
           {mode === 'lens' ? (
             <Pressable
@@ -1792,9 +2067,7 @@ export function CameraAssistScreen({
         ) : null}
 
         <Text style={styles.disclaimer}>
-          Glass, LEDs and polished surfaces can also reflect
-          brightly. A highlighted point is a reason to inspect,
-          not proof of a hidden camera.
+          Reflections are clues, not proof of a camera.
         </Text>
       </View>
     </View>
@@ -2025,6 +2298,33 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 21,
     marginTop: 5,
+  },
+  aiTip: {
+    backgroundColor: 'rgba(6,20,28,0.87)',
+    borderColor: '#3e716b',
+    borderWidth: 1,
+    borderRadius: 9,
+    marginTop: 6,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  aiTipText: {
+    color: '#9de8d5',
+    fontWeight: '700',
+    fontSize: 10,
+    flexShrink: 1,
+  },
+  aiZoomButton: {
+    borderColor: '#5a8f87',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginLeft: 8,
   },
   toolRow: {
     flexDirection: 'row',

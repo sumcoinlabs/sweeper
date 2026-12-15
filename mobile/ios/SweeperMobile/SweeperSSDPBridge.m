@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 #import <React/RCTBridgeModule.h>
 
 @interface RCT_EXTERN_MODULE(SweeperSSDP, NSObject)
