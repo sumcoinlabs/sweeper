@@ -110,30 +110,6 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - onnxruntime-c (1.30.0)
-  - onnxruntime-react-native (1.24.3):
-    - hermes-engine
-    - onnxruntime-c
-    - RCTRequired
-    - RCTTypeSafety
-    - React-bridging
-    - React-Core
-    - React-Core-prebuilt
-    - React-debug
-    - React-Fabric
-    - React-featureflags
-    - React-graphics
-    - React-ImageManager
-    - React-jsi
-    - React-NativeModulesApple
-    - React-RCTFabric
-    - React-renderercss
-    - React-rendererdebug
-    - React-utils
-    - ReactCodegen
-    - ReactCommon/turbomodule/core
-    - ReactNativeDependencies
-    - Yoga
   - RCT-Folly (2024.11.18.00):
     - RCT-Folly/Default (= 2024.11.18.00)
     - ReactNativeDependencies
@@ -1842,29 +1818,6 @@ PODS:
     - React-utils (= 0.87.0)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.87.0)
-  - ReactNativeFileAccess (4.0.4):
-    - hermes-engine
-    - RCTRequired
-    - RCTTypeSafety
-    - React-bridging
-    - React-Core
-    - React-Core-prebuilt
-    - React-debug
-    - React-Fabric
-    - React-featureflags
-    - React-graphics
-    - React-ImageManager
-    - React-jsi
-    - React-NativeModulesApple
-    - React-RCTFabric
-    - React-renderercss
-    - React-rendererdebug
-    - React-utils
-    - ReactCodegen
-    - ReactCommon/turbomodule/core
-    - ReactNativeDependencies
-    - Yoga
-    - ZIPFoundation
   - RNSound (0.13.0):
     - hermes-engine
     - RCTRequired
@@ -2038,7 +1991,6 @@ PODS:
     - Yoga
   - Yoga (0.0.0):
     - React-Core-prebuilt
-  - ZIPFoundation (0.9.20)
 
 DEPENDENCIES:
   - "BonjourZeroconf (from `../node_modules/@dawidzawada/bonjour-zeroconf`)"
@@ -2052,7 +2004,6 @@ DEPENDENCIES:
   - NitroImage (from `../node_modules/react-native-nitro-image`)
   - "NitroLocationGeocoder (from `../node_modules/@inoxialabs/react-native-nitro-location-geocoder`)"
   - NitroModules (from `../node_modules/react-native-nitro-modules`)
-  - onnxruntime-react-native (from `../node_modules/onnxruntime-react-native`)
   - RCT-Folly (from `build/rndeps-facades/RCT-Folly`)
   - RCTDeprecation (from `build/rncore-facades/RCTDeprecation`)
   - RCTRequired (from `build/rncore-facades/RCTRequired`)
@@ -2135,7 +2086,6 @@ DEPENDENCIES:
   - ReactCodegen (from `build/generated/ios/ReactCodegen`)
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
   - ReactNativeDependencies (from `../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)
-  - ReactNativeFileAccess (from `../node_modules/react-native-file-access`)
   - RNSound (from `../node_modules/react-native-sound`)
   - RNWorklets (from `../node_modules/react-native-worklets`)
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
@@ -2147,8 +2097,6 @@ DEPENDENCIES:
 SPEC REPOS:
   trunk:
     - CocoaAsyncSocket
-    - onnxruntime-c
-    - ZIPFoundation
 
 EXTERNAL SOURCES:
   BonjourZeroconf:
@@ -2174,8 +2122,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@inoxialabs/react-native-nitro-location-geocoder"
   NitroModules:
     :path: "../node_modules/react-native-nitro-modules"
-  onnxruntime-react-native:
-    :path: "../node_modules/onnxruntime-react-native"
   RCT-Folly:
     :path: build/rndeps-facades/RCT-Folly
   RCTDeprecation:
@@ -2338,8 +2284,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon"
   ReactNativeDependencies:
     :podspec: "../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
-  ReactNativeFileAccess:
-    :path: "../node_modules/react-native-file-access"
   RNSound:
     :path: "../node_modules/react-native-sound"
   RNWorklets:
@@ -2368,8 +2312,6 @@ SPEC CHECKSUMS:
   NitroImage: 94f8bac6b33126e2f9f9679840b64e29b48b108b
   NitroLocationGeocoder: 9b7d8184684474c937f988d6555e4db49251a141
   NitroModules: 842170ad061f86b22b950cfa91ed55eca99d4e8f
-  onnxruntime-c: 36ca0f2cdbc89c6b330ec5287c3faf5ca6ed394d
-  onnxruntime-react-native: 042a6725381798811a5e066b4b230c02903cdd5f
   RCT-Folly: d173e541eeb78cad5c81011c1bbf62d5b86b9778
   RCTDeprecation: e12a993f8b27b25e9ed3617181ca87c20e6ab7ac
   RCTRequired: 3ba259676adfd0c6371e474db758470fdf97f06d
@@ -2451,7 +2393,6 @@ SPEC CHECKSUMS:
   ReactCodegen: b54c2a8d91c25df024024b078e9fd3cdf93ce8cf
   ReactCommon: 31d05b76329c8b3c9ef37fff8212f830925a2535
   ReactNativeDependencies: ec5530432d8191b38e278117d498aaff05ea9d6f
-  ReactNativeFileAccess: 548f6a276510da7da6564fdac5e0d15c95349828
   RNSound: 7834976738879ac147b8f827917ff67e65136e69
   RNWorklets: 0f21cfc67d4ac5dcd085805b89236cc626a038f6
   SocketRocket: d57b1af80c029e12a75cd9b218287c67381e4593
@@ -2459,7 +2400,6 @@ SPEC CHECKSUMS:
   VisionCameraResizer: b5f03dec0fb11e2fac7332886f067f9efc16458e
   VisionCameraWorklets: b49026b44de9fd2a3c7aac5d661eb62d056b4eae
   Yoga: 58b502c52b14ad3c4468805d461fc37d275c2a42
-  ZIPFoundation: dfd3d681c4053ff7e2f7350bc4e53b5dba3f5351
 
 PODFILE CHECKSUM: f7c39e79779cc94024295a99e37c571d1a44399d
 

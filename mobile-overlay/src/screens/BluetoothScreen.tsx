@@ -1,5 +1,4 @@
-// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   Alert,
   ScrollView,
@@ -22,10 +21,7 @@ import {
   ScanPulse,
   StatTile,
 } from '../components/ScanVisual';
-import {
-  cancelBluetoothScan,
-  scanBluetooth,
-} from '../services/bluetoothScanner';
+import {scanBluetooth} from '../services/bluetoothScanner';
 import type {
   BleDeviceFinding,
   BleProximity,
@@ -188,43 +184,20 @@ export function BluetoothScreen({
     [devices],
   );
 
-  // Tracks mount state and an in-flight scan so a double tap cannot start a
-  // second scan and an unmounted screen never receives state updates.
-  const mountedRef = useRef(true);
-  const scanningRef = useRef(false);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      if (scanningRef.current) {
-        cancelBluetoothScan('Bluetooth screen closed');
-      }
-    };
-  }, []);
-
   const scan = async () => {
-    if (scanningRef.current) return;
-    scanningRef.current = true;
-
     setLoading(true);
     setAttempted(true);
     setError('');
     setCount(0);
 
     try {
-      const found = await scanBluetooth(BLE_SCAN_MS, value => {
-        if (mountedRef.current) setCount(value);
-      });
-      if (mountedRef.current) setDevices(found);
+      const found = await scanBluetooth(BLE_SCAN_MS, setCount);
+      setDevices(found);
     } catch (e) {
-      if (mountedRef.current) {
-        setDevices([]);
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      setDevices([]);
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
-      scanningRef.current = false;
-      if (mountedRef.current) setLoading(false);
+      setLoading(false);
     }
   };
 

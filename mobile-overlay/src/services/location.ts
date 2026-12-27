@@ -1,9 +1,7 @@
-// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import {PermissionsAndroid, Platform} from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 import {reverseGeocode} from '@inoxialabs/react-native-nitro-location-geocoder';
 import type {LocationInfo} from '../types';
-import {withTimeout} from './reliability';
 
 export const MAX_SWEEP_ACCURACY_METERS = 50;
 
@@ -52,24 +50,12 @@ function getPosition(): Promise<{
 }> {
   return new Promise((resolve, reject) => {
     Geolocation.getCurrentPosition(
-      position => {
-        const coords = position?.coords;
-        if (
-          !coords ||
-          !Number.isFinite(coords.latitude) ||
-          !Number.isFinite(coords.longitude) ||
-          Math.abs(coords.latitude) > 90 ||
-          Math.abs(coords.longitude) > 180
-        ) {
-          reject({code: 2, message: 'Invalid position reported by the device.'});
-          return;
-        }
+      position =>
         resolve({
-          lat: coords.latitude,
-          lng: coords.longitude,
-          accuracy: coords.accuracy,
-        });
-      },
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+        }),
       reject,
       {
         enableHighAccuracy: true,
@@ -171,12 +157,7 @@ export async function detectLocation(): Promise<LocationInfo> {
   let country = '';
 
   try {
-    // Geocoding is optional; never let it stall the sweep.
-    const geo = await withTimeout(
-      reverseGeocode(position.lat, position.lng, ''),
-      8000,
-      'Reverse geocoding',
-    );
+    const geo = await reverseGeocode(position.lat, position.lng, '');
     locality = geo.locality || geo.subLocality || '';
     administrativeArea = geo.administrativeArea || '';
     country = geo.country || '';

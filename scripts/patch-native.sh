@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

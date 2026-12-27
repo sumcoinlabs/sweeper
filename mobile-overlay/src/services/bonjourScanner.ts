@@ -1,14 +1,9 @@
-// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import {
   BonjourScanner,
   requestLocalNetworkPermission,
   type ScanResult,
 } from '@dawidzawada/bonjour-zeroconf';
 import type {BonjourServiceFinding} from '../types';
-import {errorMessage, withTimeout} from './reliability';
-
-// scanFor(6 s) plus address resolution (5 s) plus margin.
-const BONJOUR_TYPE_TIMEOUT_MS = 15000;
 
 export type BonjourDiscovery = BonjourServiceFinding & {
   ipv4?: string;
@@ -29,16 +24,7 @@ export const BONJOUR_SERVICE_TYPES = [
 ] as const;
 
 export async function ensureLocalNetworkPermission(): Promise<void> {
-  let granted = false;
-
-  try {
-    granted = await requestLocalNetworkPermission();
-  } catch (error) {
-    throw new Error(
-      `Could not request Local Network access: ${errorMessage(error)}`,
-    );
-  }
-
+  const granted = await requestLocalNetworkPermission();
   if (!granted) {
     throw new Error(
       'Local Network access is required for Wi-Fi device discovery.',
@@ -72,20 +58,15 @@ export async function scanBonjourServices(
     });
 
     try {
-      const results = await withTimeout(
-        scanner.scanFor(6, type, 'local', {
-          addressResolveTimeout: 5000,
-        }),
-        BONJOUR_TYPE_TIMEOUT_MS,
-        `Bonjour ${type} scan`,
-      );
+      const results = await scanner.scanFor(6, type, 'local', {
+        addressResolveTimeout: 5000,
+      });
 
-      const normalized = (Array.isArray(results) ? results : []).map(result => normalizeResult(type, result));
+      const normalized = results.map(result => normalizeResult(type, result));
       discoveries.push(...normalized);
       return normalized;
-    } catch (error) {
+    } catch {
       // One service type failing should not kill the entire network sweep.
-      console.warn(`[SWEEPER][WIFI][MDNS] ${type} skipped: ${errorMessage(error)}`);
       return [];
     } finally {
       try {

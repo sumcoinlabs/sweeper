@@ -1,8 +1,4 @@
-// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import {NativeModules} from 'react-native';
-import {withTimeout} from './reliability';
-
-const IPV4_PATTERN = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
 export type IcmpDiscovery = {
   ip: string;
@@ -27,19 +23,9 @@ export async function scanIcmpSubnet(
     );
   }
 
-  const address = String(localIPv4 || '').trim();
-  if (!IPV4_PATTERN.test(address)) {
-    throw new Error(`ICMP discovery needs a valid IPv4 address (got "${address}").`);
-  }
-
-  const boundedTimeout = Math.max(200, Math.min(15000, Number(timeoutMs) || 1800));
-
-  // The native sweep should finish near timeoutMs; never let a stuck native
-  // call hang the whole network scan.
-  const raw = await withTimeout(
-    nativeNetworkDiscovery.scanIcmp(address, boundedTimeout),
-    boundedTimeout + 5000,
-    'Native ICMP discovery',
+  const raw = await nativeNetworkDiscovery.scanIcmp(
+    localIPv4,
+    timeoutMs,
   );
 
   if (!Array.isArray(raw)) return [];

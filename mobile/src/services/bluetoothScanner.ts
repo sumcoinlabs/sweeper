@@ -9,6 +9,7 @@ import {
   classifyBleScanError,
 } from './bleRecovery';
 import {backoffDelay, errorMessage, withTimeout} from './reliability';
+import {applyBleConfidence} from './detectionGuards';
 import type {
   BleAssessment,
   BleDeviceFinding,
@@ -367,10 +368,14 @@ function classify(
     observation.manufacturerData,
   );
 
-  const assessment = assessmentFor(
-    observation.name || observation.localName,
-    serviceUUIDs,
-    observation.manufacturerData,
+  const assessment = applyBleConfidence(
+    assessmentFor(
+      observation.name || observation.localName,
+      serviceUUIDs,
+      observation.manufacturerData,
+    ),
+    observation.sightings,
+    observation.rssis.length ? Math.max(...observation.rssis) : null,
   );
 
   const proximity = proximityForRssi(centralRssi);

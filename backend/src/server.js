@@ -1,4 +1,3 @@
-// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -17,71 +16,7 @@ const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || './uploads');
 
 fs.mkdirSync(UPLOAD_DIR, {recursive: true});
 
-const pool = new Pool({
-  connectionString: DATABASE_URL,
-  // Fail fast instead of hanging requests when Postgres is down or slow.
-  connectionTimeoutMillis: Number(process.env.PG_CONNECT_TIMEOUT_MS || 5000),
-  idleTimeoutMillis: 30000,
-  query_timeout: Number(process.env.PG_QUERY_TIMEOUT_MS || 15000),
-  max: Number(process.env.PG_POOL_MAX || 10),
-});
-
-// Without this listener an idle-client error (e.g. Postgres restart) would
-// crash the whole process.
-pool.on('error', error => {
-  console.error('[sweeper-backend] idle Postgres client error:', error.message);
-});
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_DEVICES = 2000;
-const MAX_CHECKLIST_ITEMS = 200;
-const MAX_NOTES_CHARS = 5000;
-
-function isUuid(value) {
-  return typeof value === 'string' && UUID_PATTERN.test(value);
-}
-
-function boundedArray(value, max) {
-  return Array.isArray(value) ? value.slice(0, max) : [];
-}
-
-function optionalText(value, max) {
-  if (value == null || value === '') return null;
-  return String(value).slice(0, max);
-}
-
-// Minimal in-memory fixed-window limiter for write endpoints. Clients get a
-// 429 with Retry-After, which the mobile app's retry helper honors.
-function createRateLimiter({windowMs, max}) {
-  const hits = new Map();
-  return (req, res, next) => {
-    const now = Date.now();
-    const key = req.ip || 'unknown';
-    let entry = hits.get(key);
-    if (!entry || now - entry.start >= windowMs) {
-      entry = {start: now, count: 0};
-      hits.set(key, entry);
-    }
-    entry.count += 1;
-    if (hits.size > 10000) {
-      for (const [k, v] of hits) {
-        if (now - v.start >= windowMs) hits.delete(k);
-      }
-    }
-    if (entry.count > max) {
-      const retryAfter = Math.max(1, Math.ceil((entry.start + windowMs - now) / 1000));
-      res.set('Retry-After', String(retryAfter));
-      return res.status(429).json({error: 'rate_limited', retryAfterSeconds: retryAfter});
-    }
-    return next();
-  };
-}
-
-const writeLimiter = createRateLimiter({
-  windowMs: 60000,
-  max: Number(process.env.WRITE_RATE_LIMIT_PER_MIN || 60),
-});
-
+const pool = new Pool({connectionString: DATABASE_URL});
 const app = express();
 
 app.use(helmet({crossOriginResourcePolicy: false}));
@@ -278,17 +213,14 @@ app.get('/health', async (_req, res) => {
     await pool.query('SELECT 1');
     res.json({ok: true, service: 'sweeper-backend'});
   } catch (error) {
-    res.status(503).json({
-      ok: false,
-      error: process.env.NODE_ENV === 'production' ? 'database_unavailable' : error.message,
-    });
+    res.status(503).json({ok: false, error: error.message});
   }
 });
 
-app.post('/api/scans', writeLimiter, async (req, res, next) => {
-  let client;
+app.post('/api/scans', async (req, res, next) => {
+  const client = await pool.connect();
   try {
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const body = req.body || {};
     const location = body.location || {};
     const lat = Number(location.lat);
     const lng = Number(location.lng);
@@ -303,26 +235,17 @@ app.post('/api/scans', writeLimiter, async (req, res, next) => {
       return res.status(400).json({error: 'location.lat and location.lng are required'});
     }
 
-    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-      return res.status(400).json({error: 'location.lat/lng are out of range'});
-    }
-
-    const rawNetwork = boundedArray(body.networkDevices, MAX_DEVICES)
-      .filter(device => device && typeof device === 'object');
-    const rawBle = boundedArray(body.bleDevices, MAX_DEVICES)
-      .filter(device => device && typeof device === 'object');
-    const safeNetwork = sanitizeNetwork(rawNetwork);
-    const safeBle = sanitizeBle(rawBle);
-    const checklist = boundedArray(body.checklist, MAX_CHECKLIST_ITEMS);
+    const safeNetwork = sanitizeNetwork(body.networkDevices || []);
+    const safeBle = sanitizeBle(body.bleDevices || []);
+    const checklist = Array.isArray(body.checklist) ? body.checklist : [];
     const risk = calculateRisk({
       networkDevices: safeNetwork,
-      bleDevices: rawBle,
+      bleDevices: body.bleDevices || [],
       checklist,
       evidencePhotoCount: Number(body.evidencePhotoCount || 0),
     });
 
     const key = propertyKey({address, lat, lng});
-    client = await pool.connect();
     await client.query('BEGIN');
 
     const propertyResult = await client.query(
@@ -364,7 +287,7 @@ app.post('/api/scans', writeLimiter, async (req, res, next) => {
        RETURNING *`,
       [
         property.id,
-        optionalText(body.anonymousId, 200),
+        body.anonymousId || null,
         JSON.stringify(safeNetwork),
         JSON.stringify(safeBle),
         JSON.stringify(checklist),
@@ -372,26 +295,21 @@ app.post('/api/scans', writeLimiter, async (req, res, next) => {
         risk.score,
         risk.label,
         Boolean(body.sweepCompleted),
-        optionalText(body.notes, MAX_NOTES_CHARS),
+        body.notes || null,
       ],
     );
 
     await client.query('COMMIT');
     res.status(201).json({property, scan: scanResult.rows[0], risk});
   } catch (error) {
-    if (client) await client.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => {});
     next(error);
   } finally {
-    client?.release();
+    client.release();
   }
 });
 
-app.post('/api/scans/:scanId/photos', writeLimiter, (req, res, next) => {
-  if (!isUuid(req.params.scanId)) {
-    return res.status(400).json({error: 'invalid scan id'});
-  }
-  return next();
-}, upload.single('photo'), async (req, res, next) => {
+app.post('/api/scans/:scanId/photos', upload.single('photo'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({error: 'photo is required'});
 
@@ -410,7 +328,6 @@ app.post('/api/scans/:scanId/photos', writeLimiter, (req, res, next) => {
 
     res.status(201).json(result.rows[0]);
   } catch (error) {
-    if (req.file?.path) fs.unlink(req.file.path, () => {});
     next(error);
   }
 });
@@ -419,9 +336,8 @@ app.get('/api/properties/nearby', async (req, res, next) => {
   try {
     const lat = Number(req.query.lat);
     const lng = Number(req.query.lng);
-    const requestedRadius = Number(req.query.radiusKm || 5);
-    const radiusKm = Math.min(50, Math.max(0.1, Number.isFinite(requestedRadius) ? requestedRadius : 5));
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    const radiusKm = Math.min(50, Math.max(0.1, Number(req.query.radiusKm || 5)));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
       return res.status(400).json({error: 'lat and lng are required'});
     }
 
@@ -450,7 +366,6 @@ app.get('/api/properties/nearby', async (req, res, next) => {
 
 app.get('/api/properties/:id', async (req, res, next) => {
   try {
-    if (!isUuid(req.params.id)) return res.status(400).json({error: 'invalid property id'});
     const property = await pool.query('SELECT * FROM properties WHERE id = $1', [req.params.id]);
     if (property.rowCount === 0) return res.status(404).json({error: 'property not found'});
 
@@ -472,19 +387,16 @@ app.get('/api/properties/:id', async (req, res, next) => {
   }
 });
 
-app.post('/api/reports', writeLimiter, async (req, res, next) => {
+app.post('/api/reports', async (req, res, next) => {
   try {
     const {propertyId, scanId = null, notes = null} = req.body || {};
     if (!propertyId) return res.status(400).json({error: 'propertyId is required'});
-    if (!isUuid(propertyId) || (scanId != null && !isUuid(scanId))) {
-      return res.status(400).json({error: 'propertyId/scanId must be UUIDs'});
-    }
 
     const result = await pool.query(
       `INSERT INTO reports (property_id, scan_id, status, notes)
        VALUES ($1,$2,'suspected',$3)
        RETURNING *`,
-      [propertyId, scanId, optionalText(notes, MAX_NOTES_CHARS)],
+      [propertyId, scanId, notes],
     );
     res.status(201).json(result.rows[0]);
   } catch (error) {
@@ -493,45 +405,10 @@ app.post('/api/reports', writeLimiter, async (req, res, next) => {
 });
 
 app.use((error, _req, res, _next) => {
-  // Map client-caused failures to 4xx instead of a generic 500.
-  if (error instanceof multer.MulterError) {
-    const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-    return res.status(status).json({error: error.code || 'upload_error'});
-  }
-  if (error?.message === 'Unsupported image type') {
-    return res.status(415).json({error: 'unsupported_image_type'});
-  }
-  if (error?.type === 'entity.too.large') {
-    return res.status(413).json({error: 'payload_too_large'});
-  }
-  if (error?.type === 'entity.parse.failed') {
-    return res.status(400).json({error: 'invalid_json'});
-  }
-  // Postgres connection problems are temporary: tell clients to retry.
-  if (/timeout|ECONNREFUSED|Connection terminated/i.test(String(error?.message || ''))) {
-    console.error('[sweeper-backend] database unavailable:', error.message);
-    res.set('Retry-After', '5');
-    return res.status(503).json({error: 'database_unavailable'});
-  }
   console.error(error);
   res.status(500).json({error: 'internal_error', detail: process.env.NODE_ENV === 'production' ? undefined : error.message});
 });
 
-process.on('unhandledRejection', reason => {
-  console.error('[sweeper-backend] unhandled rejection:', reason instanceof Error ? reason.message : reason);
-});
-
-const server = app.listen(PORT, '0.0.0.0', () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`Sweeper backend listening on http://0.0.0.0:${PORT}`);
 });
-
-function shutdown(signal) {
-  console.log(`[sweeper-backend] ${signal} received, closing`);
-  server.close(() => {
-    pool.end().finally(() => process.exit(0));
-  });
-  setTimeout(() => process.exit(1), 10000).unref();
-}
-
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));

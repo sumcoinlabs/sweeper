@@ -336,17 +336,17 @@ export function BluetoothScreen({
             <View style={styles.stats}>
               <StatTile
                 value={devices.length}
-                label="advertisers heard"
+                label={devices.length === 1 ? 'device found' : 'devices found'}
                 accent="#5AA8FF"
               />
               <StatTile
                 value={recognizedCount}
-                label="recognized devices"
+                label={recognizedCount === 1 ? 'named device' : 'named devices'}
                 accent="#58D6C0"
               />
               <StatTile
                 value={unclassifiedCount}
-                label="anonymous / other"
+                label="unnamed"
                 accent="#A984FF"
               />
             </View>

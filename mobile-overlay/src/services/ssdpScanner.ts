@@ -1,7 +1,5 @@
-// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import {NativeModules} from 'react-native';
 import type {SsdpServiceFinding} from '../types';
-import {withTimeout} from './reliability';
 
 export type SsdpDiscovery = SsdpServiceFinding & {
   ip: string;
@@ -30,12 +28,7 @@ export async function scanSsdp(
     );
   }
 
-  const boundedTimeout = Math.max(500, Math.min(15000, Number(timeoutMs) || 3500));
-  const raw = await withTimeout(
-    nativeSsdp.scan(boundedTimeout),
-    boundedTimeout + 4000,
-    'Native SSDP discovery',
-  );
+  const raw = await nativeSsdp.scan(timeoutMs);
 
   if (!Array.isArray(raw)) {
     return [];

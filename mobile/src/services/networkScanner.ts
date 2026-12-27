@@ -20,6 +20,9 @@ import {scanIcmpSubnet} from './icmpScanner';
 import {exchangeTcp, scanTcpTargets} from './nativeTcpScanner';
 import {scanSsdp} from './ssdpScanner';
 import {errorMessage, withTimeout} from './reliability';
+import {probeRtspWithDescribeFallback} from './rtspProbe';
+import {capUncorroboratedScore} from './detectionGuards';
+import {discoverOnvif} from './onvifScanner';
 
 type Progress = {
   phase: 'icmp' | 'tcp' | 'fingerprint' | 'mdns' | 'ssdp';
@@ -39,6 +42,10 @@ type MutableDevice = {
   openPorts: number[];
   bonjourServices: BonjourServiceFinding[];
   ssdpServices: SsdpServiceFinding[];
+  /** ONVIF WS-Discovery reply naming a video device. */
+  onvifVideo?: boolean;
+  onvifInfo?: NetworkDevice['onvif'];
+  onvifName?: string;
   fingerprints: NetworkFingerprint[];
   discoverySources: Array<'icmp' | 'tcp' | 'mdns' | 'ssdp'>;
 };
@@ -247,6 +254,19 @@ function buildNetworkAssessment(
       backendReview: true,
       networkOnlyThreatEligible: false,
       evidenceCodes,
+    };
+  }
+
+  if (device.onvifVideo) {
+    return {
+      category: 'network_video',
+      evidenceLevel: 'moderate',
+      userTitle: 'ONVIF network video device',
+      userSummary:
+        'This device answered an ONVIF discovery request as a network video device, such as an IP camera or recorder. That is a useful clue, not proof of a hidden camera.',
+      backendReview: true,
+      networkOnlyThreatEligible: false,
+      evidenceCodes: ['ONVIF_WS_DISCOVERY_VIDEO_DEVICE'],
     };
   }
 
@@ -460,7 +480,33 @@ function classify(device: MutableDevice): NetworkDevice {
     );
   }
 
+  // Open-port evidence alone (e.g. 554 on a NAS/printer) stays below the
+  // review threshold unless a fingerprint, camera service or vendor hint agrees.
+  const corroborated =
+    confirmedRtsp.length > 0 ||
+    cameraHttp.length > 0 ||
+    directServices.length > 0 ||
+    includesCameraHint(bonjourText) ||
+    ssdpCameraMatches.length > 0 ||
+    device.onvifVideo === true;
+  if (device.onvifVideo) {
+    suspicionScore = Math.max(suspicionScore, 30);
+    reasons.push(
+      `Answered ONVIF WS-Discovery as a network video device${
+        device.onvifName ? ` (${device.onvifName})` : ''
+      }.`,
+    );
+  }
+  const cappedScore = capUncorroboratedScore(suspicionScore, corroborated);
+  if (cappedScore !== suspicionScore) {
+    suspicionScore = cappedScore;
+    reasons.push(
+      'Open-port evidence only; no protocol, HTTP, Bonjour or SSDP camera evidence, so treated as low confidence.',
+    );
+  }
+
   return {
+    onvif: device.onvifInfo,
     assessment: buildNetworkAssessment(device),
     ip: device.ip,
     hostname: device.hostname,
@@ -586,6 +632,9 @@ export async function scanLocalNetwork(
       `[SWEEPER][WIFI][MDNS] complete services=${discoveries.length}`,
     );
   })();
+
+  // ONVIF WS-Discovery runs alongside mDNS/SSDP; it never fails the sweep.
+  const onvifPromise = discoverOnvif({localIPv4: ip}).catch(() => []);
 
   const ssdpPromise = (async () => {
     console.log('[SWEEPER][WIFI][SSDP] starting M-SEARCH');
@@ -766,12 +815,15 @@ export async function scanLocalNetwork(
   for (const device of fingerprintCandidates) {
     for (const port of device.openPorts) {
       if (RTSP_PORTS.has(port)) {
-        const response = await exchangeTcp(
+        // Retry OPTIONS, then DESCRIBE. A valid RTSP status line is a
+        // primary IP-camera indicator even when OPTIONS is refused.
+        const rtspProbe = await probeRtspWithDescribeFallback(
+          (payload, timeoutMs) =>
+            exchangeTcp(device.ip, port, payload, timeoutMs),
           device.ip,
           port,
-          `OPTIONS rtsp://${device.ip}:${port}/ RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: Sweeper/0.1\r\n\r\n`,
-          1000,
         );
+        const response = rtspProbe.response;
 
         const fingerprint = rtspFingerprint(port, response);
         if (fingerprint) {
@@ -821,6 +873,24 @@ export async function scanLocalNetwork(
 
   // Both promises catch internally; allSettled is a second safety net.
   await Promise.allSettled([mdnsPromise, ssdpPromise]);
+
+  try {
+    const onvif = await onvifPromise;
+    for (const item of onvif) {
+      if (!isIpv4(item.ip) || item.ip === ip) continue;
+      const device = getDevice(item.ip, item.ip);
+      if (item.videoDevice) device.onvifVideo = true;
+      if (item.name && !device.onvifName) device.onvifName = item.name;
+      device.onvifInfo = {
+        videoDevice: Boolean(device.onvifInfo?.videoDevice || item.videoDevice),
+        details: device.onvifInfo?.details ?? item.details,
+      };
+      addSource(device.discoverySources, 'ssdp');
+    }
+    console.log(`[SWEEPER][WIFI][ONVIF] complete devices=${onvif.length}`);
+  } catch (error) {
+    console.warn(`[SWEEPER][WIFI][ONVIF] unavailable: ${errorMessage(error)}`);
+  }
 
   const results = [...devices.values()]
     .map(classify)

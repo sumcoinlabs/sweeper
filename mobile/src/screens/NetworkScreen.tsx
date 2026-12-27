@@ -23,6 +23,7 @@ import {
   StatTile,
 } from '../components/ScanVisual';
 import {scanLocalNetwork} from '../services/networkScanner';
+import {OnvifResults} from '../components/OnvifResults';
 import type {NetworkAssessment, NetworkDevice} from '../types';
 
 function isIpv4(value: string): boolean {
@@ -416,6 +417,8 @@ export function NetworkScreen({
                 </Card>
               );
             })}
+
+            <OnvifResults devices={devices} />
 
             <Card style={styles.coverageCard}>
               <Text style={styles.coverageTitle}>

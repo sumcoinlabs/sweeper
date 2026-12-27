@@ -1,4 +1,3 @@
-// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import {NetworkInfo} from 'react-native-network-info';
 import {
   NETWORK_PROBE_TIMEOUT_MS,
@@ -19,7 +18,6 @@ import {
 import {scanIcmpSubnet} from './icmpScanner';
 import {exchangeTcp, scanTcpTargets} from './nativeTcpScanner';
 import {scanSsdp} from './ssdpScanner';
-import {errorMessage, withTimeout} from './reliability';
 
 type Progress = {
   phase: 'icmp' | 'tcp' | 'fingerprint' | 'mdns' | 'ssdp';
@@ -483,19 +481,7 @@ function keyForBonjour(item: BonjourDiscovery): string | null {
 export async function scanLocalNetwork(
   onProgress?: (progress: Progress) => void,
 ): Promise<NetworkDevice[]> {
-  let ip = '';
-
-  try {
-    const raw = await withTimeout(
-      NetworkInfo.getIPV4Address(),
-      5000,
-      'Reading the Wi-Fi IPv4 address',
-    );
-    ip = typeof raw === 'string' ? raw.trim() : '';
-  } catch (error) {
-    console.warn(`[SWEEPER][WIFI] IPv4 lookup failed: ${errorMessage(error)}`);
-  }
-
+  const ip = String(await NetworkInfo.getIPV4Address());
   console.log(`[SWEEPER][WIFI] local IPv4=${ip || 'unavailable'}`);
 
   if (!ip || !isPrivateIpv4(ip)) {
@@ -533,11 +519,7 @@ export async function scanLocalNetwork(
   const mdnsPromise = (async () => {
     console.log('[SWEEPER][WIFI][MDNS] starting');
 
-    // Degrade gracefully: a failed mDNS pass must not discard ICMP/TCP/SSDP.
-    let discoveries: Awaited<ReturnType<typeof scanBonjourServices>> = [];
-
-    try {
-      discoveries = await scanBonjourServices(
+    const discoveries = await scanBonjourServices(
       (completedTypes, totalTypes, serviceCount) => {
         onProgress?.({
           phase: 'mdns',
@@ -548,9 +530,6 @@ export async function scanLocalNetwork(
         });
       },
     );
-    } catch (error) {
-      console.warn(`[SWEEPER][WIFI][MDNS] unavailable: ${errorMessage(error)}`);
-    }
 
     for (const item of discoveries) {
       const key = keyForBonjour(item);
@@ -712,16 +691,10 @@ export async function scanLocalNetwork(
     foundServices: 0,
   });
 
-  let openTargets: Awaited<ReturnType<typeof scanTcpTargets>> = [];
-
-  try {
-    openTargets = await scanTcpTargets(
-      targetStrings,
-      400,
-    );
-  } catch (error) {
-    console.warn(`[SWEEPER][WIFI][TCP] unavailable: ${errorMessage(error)}`);
-  }
+  const openTargets = await scanTcpTargets(
+    targetStrings,
+    400,
+  );
 
   for (const result of openTargets) {
     const device = getDevice(result.ip, result.ip);
@@ -819,8 +792,7 @@ export async function scanLocalNetwork(
     });
   }
 
-  // Both promises catch internally; allSettled is a second safety net.
-  await Promise.allSettled([mdnsPromise, ssdpPromise]);
+  await Promise.all([mdnsPromise, ssdpPromise]);
 
   const results = [...devices.values()]
     .map(classify)

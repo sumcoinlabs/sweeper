@@ -69,6 +69,11 @@ export type NetworkDevice = {
   discoverySources?: Array<'icmp' | 'tcp' | 'mdns' | 'ssdp'>;
   suspicionScore: number;
   reasons: string[];
+  /** Present when the device answered ONVIF WS-Discovery. */
+  onvif?: {
+    videoDevice: boolean;
+    details?: import('../services/onvifScanner').OnvifDetails;
+  };
 };
 
 export type BleProximity =
