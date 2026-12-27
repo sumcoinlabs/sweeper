@@ -71,3 +71,27 @@ export async function markFirstRunTutorialSeen(): Promise<void> {
     // A failed write only means the tutorial may appear again next launch.
   }
 }
+
+export const TUTORIAL_STEPS: {title: string; body: string[]}[] = [
+  {
+    title: 'Welcome to Sweeper',
+    body: [
+      'Sweeper helps you check a room for hidden cameras.',
+      'Use the camera to look for lens glints and infrared light, or scan Wi-Fi and Bluetooth for devices worth a closer look.',
+    ],
+  },
+  {
+    title: 'Two camera modes',
+    body: [
+      'Use Lens Glint with the flash on to spot small bright reflections from a lens, or IR Check in a dark room to spot night-vision lights.',
+      'Stay 2 to 6 feet from smoke detectors, clocks, outlets, and vents, tilt the phone slightly, and move it slowly.',
+    ],
+  },
+  {
+    title: 'Scan, then inspect',
+    body: [
+      'Tap Open Camera Scanner for a quick look, or Start Full Sweep to combine Wi-Fi, Bluetooth, physical, and camera checks, then inspect any highlighted spot and change your angle to confirm it.',
+      'Finding nothing is not an all-clear: a camera that is offline, saves to a memory card, or points away still needs a quick physical check.',
+    ],
+  },
+];

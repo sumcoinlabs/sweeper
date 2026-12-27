@@ -95,6 +95,7 @@ export function SummaryScreen({
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.journey}>Step 4 of 4 · Honest review</Text>
         <Title>Sweep summary</Title>
         <RiskPill score={risk.score} label={risk.label} />
         <Body>
@@ -184,6 +185,7 @@ export function SummaryScreen({
 }
 
 const styles = StyleSheet.create({
+  journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
   content: {paddingBottom: 12},
   location: {
     color: palette.text,

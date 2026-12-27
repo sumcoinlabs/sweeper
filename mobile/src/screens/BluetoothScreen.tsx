@@ -2,6 +2,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Alert,
+  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -26,6 +27,7 @@ import {
   cancelBluetoothScan,
   scanBluetooth,
 } from '../services/bluetoothScanner';
+import {guidedStepForScreen} from '../services/guidedSweep';
 import type {
   BleDeviceFinding,
   BleProximity,
@@ -145,6 +147,7 @@ export function BluetoothScreen({
   const [error, setError] = useState('');
   const [attempted, setAttempted] = useState(initial.length > 0);
   const [scanProgress, setScanProgress] = useState(0);
+  const [showUnnamed, setShowUnnamed] = useState(false);
 
   useEffect(() => {
     if (!loading) {
@@ -247,18 +250,18 @@ export function BluetoothScreen({
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
+        <Text style={styles.journey}>Step 2 of 4 · Bluetooth</Text>
         <Title>Bluetooth check</Title>
+        <Body>{guidedStepForScreen('bluetooth').title}</Body>
 
         <Body>
           Sweeper listens for nearby Bluetooth advertisers and checks the
           identity they choose to broadcast for camera or security clues.
         </Body>
 
-        <PrimaryButton
-          title={attempted ? 'CHECK AGAIN' : 'CHECK BLUETOOTH'}
-          onPress={scan}
-          loading={loading}
-        />
+        {!attempted && !loading ? (
+          <PrimaryButton title="CHECK BLUETOOTH" onPress={scan} />
+        ) : null}
 
         {loading ? (
           <>
@@ -321,13 +324,13 @@ export function BluetoothScreen({
                       ? `${cautions.length} Bluetooth caution${
                           cautions.length === 1 ? '' : 's'
                         }`
-                      : 'No camera-specific Bluetooth clues'}
+                      : 'No camera Bluetooth clues — that is common'}
                   </Text>
 
                   <Text style={styles.context}>
                     {cautions.length > 0
                       ? 'Sweeper recognized Bluetooth information associated with camera or security equipment.'
-                      : 'No advertiser matched a camera/security fingerprint during this scan.'}
+                      : 'Most cameras do not broadcast Bluetooth except during setup, so this scan mainly shows nearby smart devices and trackers. Next, check with the camera lens and IR.'}
                   </Text>
                 </View>
               </View>
@@ -351,9 +354,8 @@ export function BluetoothScreen({
               />
             </View>
 
-            {cautions.length === 0 ? (
-              <Card style={styles.recognizedCard}>
-                <Subtitle>What Sweeper recognized</Subtitle>
+            <Card style={styles.recognizedCard}>
+                <Subtitle>Named devices nearby</Subtitle>
 
                 {recognizedLabels.length > 0 ? (
                   <>
@@ -386,18 +388,24 @@ export function BluetoothScreen({
                   </Body>
                 )}
 
-                {unclassifiedCount > 0 ? (
-                  <View style={styles.anonymousBox}>
-                    <Text style={styles.simpleTitle}>
-                      {unclassifiedCount} advertiser
-                      {unclassifiedCount === 1 ? '' : 's'} stayed anonymous
-                    </Text>
-                    <Body>
-                      That is normal. Many Bluetooth devices intentionally
-                      broadcast little or no readable identity. Sweeper does
-                      not turn anonymity or a strong signal into a threat.
-                    </Body>
-                  </View>
+              </Card>
+
+            {unclassifiedCount > 0 ? (
+              <Card style={styles.recognizedCard}>
+                <Pressable
+                  onPress={() => setShowUnnamed(value => !value)}
+                  accessibilityRole="button"
+                  accessibilityState={{expanded: showUnnamed}}>
+                  <Text style={styles.simpleTitle}>
+                    {unclassifiedCount} unnamed Bluetooth signal
+                    {unclassifiedCount === 1 ? '' : 's'} {showUnnamed ? '▴' : '▾'}
+                  </Text>
+                </Pressable>
+                {showUnnamed ? (
+                  <Body>
+                    These signals did not share a readable name. That is
+                    normal, and an unnamed signal is not treated as a camera.
+                  </Body>
                 ) : null}
               </Card>
             ) : null}
@@ -450,7 +458,15 @@ export function BluetoothScreen({
               </Body>
             </Card>
 
-            {devices.length > 0 ? (
+            {attempted && !loading ? (
+              <Pressable
+                onPress={scan}
+                accessibilityRole="button"
+                style={styles.subtleAgain}>
+                <Text style={styles.subtleAgainText}>Scan Bluetooth again</Text>
+              </Pressable>
+            ) : null}
+            {devices.length > 0 && cautions.length > 0 ? (
               <SecondaryButton
                 title="EXPORT FINDINGS"
                 onPress={exportFindings}
@@ -460,7 +476,7 @@ export function BluetoothScreen({
         ) : null}
 
         <PrimaryButton
-          title="CONTINUE TO PHYSICAL CHECK"
+          title="Next: Camera Lens & IR Check"
           onPress={() => onContinue(devices)}
           disabled={loading}
         />
@@ -472,6 +488,9 @@ export function BluetoothScreen({
 }
 
 const styles = StyleSheet.create({
+  journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
+  subtleAgain: {alignSelf: 'center', paddingVertical: 10},
+  subtleAgainText: {color: '#708095', fontSize: 13, fontWeight: '600'},
   content: {paddingTop: 10, paddingBottom: 12},
   errorCard: {borderColor: '#5b2a31'},
   tipStrip: {
