@@ -76,7 +76,7 @@ export function OnvifResults({devices}: {devices: NetworkDevice[]}) {
         requestedRef.current.add(device.ip);
         const known = device.onvif?.details?.port;
         const ports = Array.from(
-          new Set([...(known ? [known] : []), 80, 8000, 8080]),
+          new Set([...(known ? [known] : []), 80, 8000, 8080, 8899, 554]),
         );
         const info = await fetchOnvifDeviceInfo(device.ip, {ports});
         if (!live) return;

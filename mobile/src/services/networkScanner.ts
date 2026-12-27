@@ -20,6 +20,7 @@ import {scanIcmpSubnet} from './icmpScanner';
 import {exchangeTcp, scanTcpTargets} from './nativeTcpScanner';
 import {scanSsdp} from './ssdpScanner';
 import {errorMessage, withTimeout} from './reliability';
+import {probeRtspWithDescribeFallback} from './rtspProbe';
 import {capUncorroboratedScore} from './detectionGuards';
 import {discoverOnvif} from './onvifScanner';
 
@@ -814,12 +815,15 @@ export async function scanLocalNetwork(
   for (const device of fingerprintCandidates) {
     for (const port of device.openPorts) {
       if (RTSP_PORTS.has(port)) {
-        const response = await exchangeTcp(
+        // Retry OPTIONS, then DESCRIBE. A valid RTSP status line is a
+        // primary IP-camera indicator even when OPTIONS is refused.
+        const rtspProbe = await probeRtspWithDescribeFallback(
+          (payload, timeoutMs) =>
+            exchangeTcp(device.ip, port, payload, timeoutMs),
           device.ip,
           port,
-          `OPTIONS rtsp://${device.ip}:${port}/ RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: Sweeper/0.1\r\n\r\n`,
-          1000,
         );
+        const response = rtspProbe.response;
 
         const fingerprint = rtspFingerprint(port, response);
         if (fingerprint) {

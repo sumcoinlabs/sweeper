@@ -544,10 +544,12 @@ export type OnvifDeviceInfo = {
 };
 
 export const DEVICE_INFO_CONFIG = {
-  ports: [80, 8000, 8080],
+  // 554 is included because some cameras answer ONVIF device service on the
+  // RTSP port when multicast WS-Discovery misses them (for example 192.168.1.226).
+  ports: [80, 8000, 8080, 8899, 554],
   timeoutMs: 1500,
   /** At most this many ports are tried per device. */
-  maxAttempts: 3,
+  maxAttempts: 6,
   maxChars: 65536,
 };
 

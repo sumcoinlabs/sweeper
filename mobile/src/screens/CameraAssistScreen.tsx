@@ -43,6 +43,14 @@ import {
   type OpticalFrameAnalysis,
   type OpticalMode,
 } from '../services/lensCv';
+import {
+  LOCK_MEMORY_HOLD_MS,
+  LOCK_MEMORY_MAX_MS,
+  POSSIBLE_HOLD_MS,
+  isRapidPan,
+  meetsStrongLockBlobArea,
+  smoothReticlePosition,
+} from '../services/opticalLock';
 import type {EvidencePhoto} from '../types';
 
 const ANALYSIS_WIDTH = 180;
@@ -50,11 +58,9 @@ const ANALYSIS_HEIGHT = 240;
 const FRAME_TARGET_WIDTH = 360;
 const FRAME_TARGET_HEIGHT = 480;
 const SCAN_SIZE = 292;
-const POSSIBLE_HOLD_MS = 600;
 const STRONG_HOLD_MS = 800;
 const STEADY_STRONG_HOLD_MS = 900;
 const STABLE_STRONG_HOLD_MS = 900;
-const LOCK_MEMORY_MAX_MS = 5200;
 const LOCK_DIVERGENCE_FRAMES = 3;
 const POSSIBLE_SOUND_COOLDOWN_MS = 1800;
 const STRONG_SOUND_COOLDOWN_MS = 2400;
@@ -732,7 +738,7 @@ export function CameraAssistScreen({
       const sizeUsable =
         candidate != null &&
         candidate.area >=
-          (analysis.mode === 'lens' ? 4 : 8) &&
+          (analysis.mode === 'lens' ? 3 : 8) &&
         candidate.area <=
           (analysis.mode === 'lens' ? 180 : 128);
 
@@ -789,8 +795,17 @@ export function CameraAssistScreen({
               : 0.38
             : 0.50) &&
         (analysis.mode === 'lens'
-          ? candidate.area >= (passiveLens ? 10 : 12)
-          : candidate.colorScore >= 0.40);
+          ? meetsStrongLockBlobArea(
+              candidate.area,
+              analysis.sourceWidth,
+              analysis.sourceHeight,
+              passiveLens,
+            )
+          : candidate.colorScore >= 0.40) &&
+        !isRapidPan(
+          lockMotionRef.current.emaMovement,
+          lockMotionRef.current.stableFrames,
+        );
 
       let visible = liveVisible;
       let strong = liveStrong;
@@ -990,13 +1005,21 @@ export function CameraAssistScreen({
           // looking at the same place. Keep the last locked point briefly.
           const coastUntil = Math.min(
             memory.updatedAt + LOCK_MEMORY_MAX_MS,
-            now + 900,
+            now + LOCK_MEMORY_HOLD_MS,
           );
 
           visible = true;
           strong = true;
           held = true;
-          displayCandidate = memory.candidate;
+          const smoothedMemory = smoothReticlePosition(
+            existingHold?.candidate,
+            memory.candidate,
+          );
+          displayCandidate = {
+            ...memory.candidate,
+            x: smoothedMemory.x,
+            y: smoothedMemory.y,
+          };
           displayStreak = memory.streak;
           displayScore = memory.averageScore;
           displayAmbient = memory.ambient;
