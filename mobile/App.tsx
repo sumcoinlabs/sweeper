@@ -74,7 +74,8 @@ export default function App() {
           onBack={() => setStep('network')}
           onContinue={bleDevices => {
             setSession(current => ({...current, bleDevices}));
-            setStep('checklist');
+            setCameraReturnStep('checklist');
+            setStep('camera');
           }}
         />
       )}

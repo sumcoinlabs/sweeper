@@ -10,6 +10,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BrandLogo} from './BrandLogo';
 import {
+  TUTORIAL_STEPS,
   TUTORIAL_STEP_COUNT,
   isLastTutorialStep,
   loadFirstRunTutorialSeen,
@@ -17,31 +18,7 @@ import {
   tutorialAction,
 } from '../services/firstRunTutorial';
 
-const STEPS: {title: string; body: string[]}[] = [
-  {
-    title: 'Welcome to Sweeper',
-    body: [
-      'Sweeper helps you check a room for signs of hidden surveillance.',
-      'Use the camera scanner to look for lens glints and infrared light, and run a Wi-Fi and Bluetooth sweep to spot devices worth a closer look.',
-    ],
-  },
-  {
-    title: 'Two camera modes',
-    body: [
-      'Lens Glint looks for small, bright reflections from camera lenses. Angle the phone slightly and pan slowly.',
-      'IR Check looks for night-vision illuminators. Dim or turn off the room lights first.',
-      'Stay about 2–6 ft from smoke detectors, clocks, outlets and vents, and pan slowly so the 1.8–2.2 s reticle lock can stabilize.',
-    ],
-  },
-  {
-    title: 'Scan, then inspect',
-    body: [
-      'From Home, tap Open Camera Scanner for a quick look, or Start Full Sweep to combine network, Bluetooth, physical and camera checks.',
-      'Open a finding to inspect that exact spot and change your angle to confirm it.',
-      'No lens glints or network hits seen yet is not an all-clear. Offline, SD-card, or angled cameras still need a quick physical check.',
-    ],
-  },
-];
+const STEPS = TUTORIAL_STEPS;
 
 /**
  * Three-step first-launch tutorial. Shown only until the user taps Skip or

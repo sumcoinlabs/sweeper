@@ -5,7 +5,7 @@ export const DEFAULT_CHECKLIST: ChecklistItem[] = [
     id: 'ceiling-walls',
     title: 'Ceiling & wall fixtures',
     guidance: [
-      'Check smoke detectors, vents and sensors for an unusual pinhole or lens-like opening.',
+      'Check smoke detectors, vents, sensors and plants for an unusual pinhole or lens-like opening.',
       'Pay extra attention to anything aimed toward the bed or bathroom.',
     ],
     status: 'pending',
@@ -14,7 +14,7 @@ export const DEFAULT_CHECKLIST: ChecklistItem[] = [
     id: 'electronics',
     title: 'Electronics & chargers',
     guidance: [
-      'Check clocks, speakers, USB chargers, TVs and router-area devices for unexpected openings.',
+      'Check alarm clocks, speakers, USB chargers, TVs and routers for unexpected openings.',
       'Look for an extra device or dark glass window that does not seem to belong.',
     ],
     status: 'pending',

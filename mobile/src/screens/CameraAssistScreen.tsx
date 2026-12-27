@@ -51,6 +51,16 @@ import {
   meetsStrongLockBlobArea,
   smoothReticlePosition,
 } from '../services/opticalLock';
+import {
+  IR_GUIDANCE,
+  LENS_GUIDANCE,
+  nextSensitivity,
+  opticalSignalQuality,
+  passesOpticalFilter,
+  sensitivityLabel,
+  type OpticalSensitivity,
+} from '../services/opticalQuality';
+import {guidedStepForScreen} from '../services/guidedSweep';
 import type {EvidencePhoto} from '../types';
 import {BrandLogo} from '../components/BrandLogo';
 
@@ -379,6 +389,10 @@ export function CameraAssistScreen({
   const soundEnabledRef = useRef(soundEnabled);
   torchOnRef.current = torchOn;
   soundEnabledRef.current = soundEnabled;
+  const [sensitivity, setSensitivity] =
+    useState<OpticalSensitivity>('normal');
+  const sensitivityRef = useRef<OpticalSensitivity>(sensitivity);
+  sensitivityRef.current = sensitivity;
   const [state, setState] =
     useState<StableOpticalState>(emptyStable());
   const [capturing, setCapturing] = useState(false);
@@ -591,12 +605,18 @@ export function CameraAssistScreen({
       const torchActive = torchOnRef.current;
       const soundActive = soundEnabledRef.current;
 
-      const inScanner = analysis.candidates.filter(candidate =>
-        candidateIsInsideScanner(
-          candidate,
-          analysis.sourceWidth,
-          analysis.sourceHeight,
-        ),
+      const inScanner = analysis.candidates.filter(
+        candidate =>
+          candidateIsInsideScanner(
+            candidate,
+            analysis.sourceWidth,
+            analysis.sourceHeight,
+          ) &&
+          passesOpticalFilter(
+            candidate,
+            analysis.mode,
+            sensitivityRef.current,
+          ),
       );
 
       let candidate =
@@ -1369,12 +1389,6 @@ export function CameraAssistScreen({
           }}
         />
 
-        {message ? (
-          <Text style={styles.message}>
-            {message}
-          </Text>
-        ) : null}
-
         <SecondaryButton title="Close" onPress={onDone} />
       </View>
     );
@@ -1460,11 +1474,11 @@ export function CameraAssistScreen({
       ? torchOn
         ? state.ambient < 12
           ? 'The scene is too dark for a reliable lens call. Move closer so the steady scan light reaches the object.'
-          : 'Stay about 1 to 5 feet from the object and change your angle slowly. Sweeper is looking for one compact return that persists.'
+          : LENS_GUIDANCE
         : 'Passive mode can flag compact ambient reflections. Turn on the steady scan light and re-aim at the same point for a much higher-confidence confirmation.'
       : state.tooBrightForIr
         ? 'Turn the room lights off or make the area darker, then scan again.'
-        : 'Look for small white or purple points from night-vision illuminators. IR visibility varies by iPhone camera.';
+        : IR_GUIDANCE;
 
   return (
     <View style={styles.container}>
@@ -1880,6 +1894,16 @@ export function CameraAssistScreen({
           )}
 
           <Pressable
+            onPress={() => setSensitivity(value => nextSensitivity(value))}
+            accessibilityRole="button"
+            accessibilityLabel="Change detection sensitivity"
+            style={styles.soundButton}>
+            <Text style={styles.soundButtonText}>
+              {sensitivityLabel(sensitivity)}
+            </Text>
+          </Pressable>
+
+          <Pressable
             onPress={() => setSoundEnabled(value => !value)}
             style={[
               styles.soundButton,
@@ -1930,6 +1954,28 @@ export function CameraAssistScreen({
           </View>
         ) : null}
 
+        <Text style={styles.message}>
+          {guidedStepForScreen('camera', mode).title}
+        </Text>
+        <Text style={styles.message}>
+          {
+            opticalSignalQuality({
+              visible: state.visible,
+              strong: state.strong,
+              score: state.averageScore,
+              circularity: state.candidate?.circularity ?? 0,
+            }).label
+          }
+        </Text>
+        {mode === 'lens' && !torchOn ? (
+          <Text style={styles.message}>
+            Turn on the scan light for Lens Glint. {LENS_GUIDANCE}
+          </Text>
+        ) : null}
+        {mode === 'ir' ? (
+          <Text style={styles.message}>{IR_GUIDANCE}</Text>
+        ) : null}
+
         {message ? (
           <Text style={styles.message}>
             {message}
@@ -1939,12 +1985,14 @@ export function CameraAssistScreen({
         <PrimaryButton
           title={
             state.visible
-              ? 'SAVE THIS SPOT'
+              ? 'MARK THIS SPOT'
               : 'TAKE A PHOTO'
           }
           onPress={capture}
           loading={capturing}
         />
+
+        <SecondaryButton title="Next: Physical Check" onPress={onDone} />
 
 
         <Animated.View

@@ -65,6 +65,7 @@ export function ChecklistScreen({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
         <View>
+          <Text style={styles.journey}>Step 3 of 4 · Physical & lens spots</Text>
           <Title>Quick physical check</Title>
           <Body>
             Four fast checks cover the most useful hiding areas. Do not dismantle
@@ -153,7 +154,7 @@ export function ChecklistScreen({
         </Card>
 
         <PrimaryButton
-          title={allDone ? 'REVIEW SWEEP' : 'FINISH THE 4 CHECKS TO REVIEW'}
+          title={allDone ? 'Next: Review Summary' : 'Finish the 4 checks to review'}
           onPress={onContinue}
           disabled={!allDone}
         />
@@ -164,6 +165,7 @@ export function ChecklistScreen({
 }
 
 const styles = StyleSheet.create({
+  journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
   content: {paddingTop: 10, paddingBottom: 12},
   progressRow: {
     marginTop: 16,

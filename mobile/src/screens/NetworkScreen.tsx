@@ -2,6 +2,7 @@
 import React, {useMemo, useState} from 'react';
 import {
   Alert,
+  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -25,6 +26,11 @@ import {
 import {scanLocalNetwork} from '../services/networkScanner';
 import {OnvifResults} from '../components/OnvifResults';
 import type {NetworkAssessment, NetworkDevice} from '../types';
+import {
+  classifyNetworkConfidence,
+  explainNetworkScanFailure,
+} from '../services/cameraClassification';
+import {guidedStepForScreen} from '../services/guidedSweep';
 
 function isIpv4(value: string): boolean {
   return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(value);
@@ -218,7 +224,9 @@ export function NetworkScreen({
     } catch (e) {
       setDevices([]);
       setProgressText('');
-      setError(e instanceof Error ? e.message : String(e));
+      setError(
+        explainNetworkScanFailure(e instanceof Error ? e.message : String(e)),
+      );
     } finally {
       setLoading(false);
     }
@@ -243,7 +251,9 @@ export function NetworkScreen({
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
+        <Text style={styles.journey}>Step 1 of 4 · Wi-Fi</Text>
         <Title>Wi-Fi check</Title>
+        <Body>{guidedStepForScreen('network').title}</Body>
 
         <Body>
           Sweeper checks the local network for devices and behavior commonly
@@ -418,21 +428,66 @@ export function NetworkScreen({
               );
             })}
 
+            {devices.map((device, index) => {
+              const confidence = classifyNetworkConfidence(device);
+              if (confidence.tier !== 'suspicious_iot') return null;
+              return (
+                <Card key={'wifi-tier-' + device.ip + '-' + index}>
+                  <Text style={styles.cautionLabel}>{confidence.label}</Text>
+                  <Subtitle>{device.hostname || device.ip}</Subtitle>
+                  {confidence.why.map(reason => (
+                    <Body key={reason}>{reason}</Body>
+                  ))}
+                  <Body>{confidence.nextSteps[0]}</Body>
+                </Card>
+              );
+            })}
+
+            {cautions.map((device, index) => {
+              const confidence = classifyNetworkConfidence(device);
+              return (
+                <Card key={'wifi-why-' + device.ip + '-' + index}>
+                  <Text style={styles.cautionLabel}>{confidence.label}</Text>
+                  <Subtitle>Why this was flagged</Subtitle>
+                  {confidence.why.map(reason => (
+                    <Body key={reason}>{reason}</Body>
+                  ))}
+                  <Subtitle>What to do next</Subtitle>
+                  {confidence.nextSteps.map(step => (
+                    <Body key={step}>{step}</Body>
+                  ))}
+                </Card>
+              );
+            })}
+
+            <Card>
+              <Subtitle>Other devices on this Wi-Fi</Subtitle>
+              <Body>
+                {devices.filter(device => {
+                  const tier = classifyNetworkConfidence(device).tier;
+                  return tier === 'normal_device' || tier === 'unknown_host';
+                }).length}{' '}
+                device(s) showed no camera service, camera name, or camera
+                maker. Unknown does not mean suspicious.
+              </Body>
+            </Card>
+
             <OnvifResults devices={devices} />
 
             <Card style={styles.coverageCard}>
               <Text style={styles.coverageTitle}>
-                Why another sweep layer still matters
+                {cautions.length > 0
+                  ? 'Next: check these spots in person'
+                  : 'No camera found on this Wi-Fi'}
               </Text>
               <Body>
-                Some network devices intentionally ignore discovery or expose
-                no camera-specific service. Sweeper combines Wi-Fi with
-                Bluetooth and physical/lens inspection instead of declaring a
-                room safe from one technology alone.
+                {cautions.length > 0
+                  ? 'Wi-Fi can show a camera service, but it cannot tell you where the device is. Continue to Bluetooth, then check with Lens Glint and IR.'
+                  : 'Wi-Fi only sees devices on this network, so it cannot spot cameras that are offline or on a hidden network. Continue to Bluetooth, then the lens and IR check.'}
               </Body>
             </Card>
 
-            {devices.length > 0 ? (
+            {devices.length > 0 && cautions.length > 0 ? (
               <SecondaryButton
                 title="EXPORT FINDINGS"
                 onPress={exportFindings}
@@ -442,10 +497,20 @@ export function NetworkScreen({
         ) : null}
 
         <PrimaryButton
-          title="CONTINUE TO BLUETOOTH"
+          title="Next: Bluetooth Check"
           onPress={() => onContinue(devices)}
           disabled={loading}
         />
+
+        {attempted && !loading && !error && devices.length > 0 && cautions.length === 0 ? (
+          <Pressable
+            onPress={exportFindings}
+            accessibilityRole="button"
+            accessibilityLabel="Export findings"
+            style={styles.subtleExport}>
+            <Text style={styles.subtleExportText}>Export findings</Text>
+          </Pressable>
+        ) : null}
 
         <SecondaryButton title="Back" onPress={onBack} />
       </ScrollView>
@@ -454,6 +519,9 @@ export function NetworkScreen({
 }
 
 const styles = StyleSheet.create({
+  journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
+  subtleExport: {alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12},
+  subtleExportText: {color: '#708095', fontSize: 13, fontWeight: '600'},
   content: {paddingTop: 10, paddingBottom: 12},
   progressText: {
     color: '#58D6C0',
