@@ -25,7 +25,7 @@ const STEPS = TUTORIAL_STEPS;
  * Got it; completion is stored on-device so it never shows automatically again.
  * Animations use React Native's built-in Animated API only.
  */
-export function FirstRunTutorial() {
+export function FirstRunTutorial({replayKey = 0}: {replayKey?: number}) {
   const insets = useSafeAreaInsets();
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
@@ -44,6 +44,14 @@ export function FirstRunTutorial() {
       cancelled = true;
     };
   }, []);
+
+  // Replay from the home screen's "How Sweeper works" link.
+  useEffect(() => {
+    if (replayKey > 0) {
+      setStep(0);
+      setVisible(true);
+    }
+  }, [replayKey]);
 
   useEffect(() => {
     if (!visible) {

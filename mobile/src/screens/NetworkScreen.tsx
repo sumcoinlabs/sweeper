@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
+import type {ReactNode} from 'react';
 import React, {useMemo, useState} from 'react';
 import {
   Alert,
@@ -131,10 +132,13 @@ export function NetworkScreen({
   initial,
   onContinue,
   onBack,
+  modeSwitcher,
 }: {
   initial: NetworkDevice[];
   onContinue: (devices: NetworkDevice[]) => void;
   onBack: () => void;
+  /** Guided / Quick mode switcher rendered above the step content. */
+  modeSwitcher?: ReactNode;
 }) {
   const [devices, setDevices] = useState(initial);
   const [loading, setLoading] = useState(false);
@@ -251,6 +255,7 @@ export function NetworkScreen({
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
+        {modeSwitcher}
         <Text style={styles.journey}>Step 1 of 4 · Wi-Fi</Text>
         <Title>Wi-Fi check</Title>
         <Body>{guidedStepForScreen('network').title}</Body>

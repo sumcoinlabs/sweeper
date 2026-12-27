@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import type {ReactNode} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
   Body,
@@ -18,12 +19,15 @@ export function ChecklistScreen({
   onOpenCamera,
   onContinue,
   onBack,
+  modeSwitcher,
 }: {
   items: ChecklistItem[];
   onChange: (items: ChecklistItem[]) => void;
   onOpenCamera: () => void;
   onContinue: () => void;
   onBack: () => void;
+  /** Guided / Quick mode switcher rendered above the step content. */
+  modeSwitcher?: ReactNode;
 }) {
   const firstPending = useMemo(
     () => items.findIndex(item => item.status === 'pending'),
@@ -52,6 +56,7 @@ export function ChecklistScreen({
   if (!item) {
     return (
       <Screen>
+        {modeSwitcher}
         <Title>Physical check</Title>
         <Body>No physical-check items are configured.</Body>
         <SecondaryButton title="Back" onPress={onBack} />
@@ -65,6 +70,7 @@ export function ChecklistScreen({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
         <View>
+          {modeSwitcher}
           <Text style={styles.journey}>Step 3 of 4 · Physical & lens spots</Text>
           <Title>Quick physical check</Title>
           <Body>

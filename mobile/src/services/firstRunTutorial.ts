@@ -90,7 +90,7 @@ export const TUTORIAL_STEPS: {title: string; body: string[]}[] = [
   {
     title: 'Scan, then inspect',
     body: [
-      'Tap Open Camera Scanner for a quick look, or Start Full Sweep to combine Wi-Fi, Bluetooth, physical, and camera checks, then inspect any highlighted spot and change your angle to confirm it.',
+      'Tap Start Sweep to check Wi-Fi, Bluetooth, the camera, and the room in order, or switch to Quick Camera Check during the sweep for a fast look, then inspect any highlighted spot and change your angle to confirm it.',
       'Finding nothing is not an all-clear: a camera that is offline, saves to a memory card, or points away still needs a quick physical check.',
     ],
   },

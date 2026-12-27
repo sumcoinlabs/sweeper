@@ -1,65 +1,65 @@
 import React from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {BrandLogo} from '../components/BrandLogo';
 import {
   Body,
-  Card,
   PrimaryButton,
   Screen,
-  SecondaryButton,
-  Subtitle,
   Title,
   palette,
 } from '../components/ui';
+import {HOME_START_LABEL} from '../services/sweepFlow';
 
+/**
+ * Single-entry home screen: one unmistakable "Start Sweep" button.
+ * Switching between the Guided Room Sweep and the Quick Camera Check happens
+ * inside the sweep with the mode switcher, so home stays uncluttered.
+ */
 export function HomeScreen({
   onStart,
-  onCameraScan,
+  onReplayTutorial,
 }: {
   onStart: () => void;
-  onCameraScan: () => void;
+  onReplayTutorial: () => void;
 }) {
   return (
     <Screen>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
+        <View style={styles.brandRow}>
+          <BrandLogo size={44} />
+          <Text style={styles.brand}>SWEEPER</Text>
+        </View>
+
         <View style={styles.hero}>
-          <View style={styles.brandRow}>
-            <BrandLogo size={44} />
-            <Text style={styles.brand}>SWEEPER</Text>
-          </View>
           <Title>Check a room for signs of hidden surveillance.</Title>
           <Body>
-            Use the camera scanner immediately, or run the full room sweep for
-            Wi-Fi, Bluetooth, physical and optical evidence together.
+            One tap starts a guided sweep: Wi-Fi, Bluetooth, camera lens and
+            IR, then a quick physical check. You can switch to a quick camera
+            check anytime during the sweep.
           </Body>
         </View>
 
-        <Card style={styles.cameraCard}>
-          <Text style={styles.quick}>QUICK CAMERA TOOL</Text>
-          <Subtitle>Lens & IR Scanner</Subtitle>
-          <Body>
-            Look for lens-like reflections and infrared night-vision light.
-            No Wi-Fi scan or checklist is required.
-          </Body>
-          <PrimaryButton title="OPEN CAMERA SCANNER" onPress={onCameraScan} />
-        </Card>
+        <View style={styles.cta}>
+          <PrimaryButton title={HOME_START_LABEL} onPress={onStart} />
+        </View>
 
-        <Card>
-          <Subtitle>Full room sweep</Subtitle>
-          <Body>
-            Combines network, Bluetooth, physical inspection and camera
-            evidence into one assessment.
-          </Body>
-          <SecondaryButton title="START FULL SWEEP" onPress={onStart} />
-        </Card>
-
-        <Text style={styles.disclaimer}>
-          No phone-only detector can guarantee a room is camera-free. Sweeper
-          highlights evidence worth inspecting instead of making automatic
-          accusations.
-        </Text>
+        <View style={styles.secondary}>
+          <Pressable
+            onPress={onReplayTutorial}
+            accessibilityRole="button"
+            accessibilityLabel="How Sweeper works"
+            hitSlop={10}
+            style={styles.link}>
+            <Text style={styles.linkText}>How Sweeper works</Text>
+          </Pressable>
+          <Text style={styles.disclaimer}>
+            No phone-only detector can guarantee a room is camera-free. Sweeper
+            highlights evidence worth inspecting instead of making automatic
+            accusations.
+          </Text>
+        </View>
       </ScrollView>
     </Screen>
   );
@@ -70,32 +70,39 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingTop: 10,
     paddingBottom: 12,
-    gap: 18,
-  },
-  hero: {
-    marginBottom: 2,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 28,
   },
   brand: {
     color: palette.accent,
     fontWeight: '900',
     letterSpacing: 4,
   },
-  cameraCard: {
-    borderColor: '#55d6be',
-    backgroundColor: '#101b22',
+  hero: {
+    marginBottom: 8,
   },
-  quick: {
-    color: '#55d6be',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.3,
-    marginBottom: 6,
+  cta: {
+    marginTop: 10,
+  },
+  secondary: {
+    marginTop: 'auto',
+    paddingTop: 24,
+    alignItems: 'center',
+    gap: 14,
+  },
+  link: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  linkText: {
+    color: palette.muted,
+    fontSize: 14,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   disclaimer: {
     color: palette.muted,

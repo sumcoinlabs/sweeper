@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
+import type {ReactNode} from 'react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Alert,
@@ -136,10 +137,13 @@ export function BluetoothScreen({
   initial,
   onContinue,
   onBack,
+  modeSwitcher,
 }: {
   initial: BleDeviceFinding[];
   onContinue: (devices: BleDeviceFinding[]) => void;
   onBack: () => void;
+  /** Guided / Quick mode switcher rendered above the step content. */
+  modeSwitcher?: ReactNode;
 }) {
   const [devices, setDevices] = useState(initial);
   const [loading, setLoading] = useState(false);
@@ -250,6 +254,7 @@ export function BluetoothScreen({
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
+        {modeSwitcher}
         <Text style={styles.journey}>Step 2 of 4 · Bluetooth</Text>
         <Title>Bluetooth check</Title>
         <Body>{guidedStepForScreen('bluetooth').title}</Body>

@@ -11,8 +11,15 @@ import {SummaryScreen} from './src/screens/SummaryScreen';
 import type {SweepSession, SweepStep} from './src/types';
 import {DEFAULT_CHECKLIST} from './src/utils/checklist';
 import {createAnonymousId} from './src/utils/id';
-import {palette} from './src/components/ui';
 import {FirstRunTutorial} from './src/components/FirstRunTutorial';
+import {SweepModeSwitcher} from './src/components/SweepModeSwitcher';
+import {
+  isGuidedStep,
+  quickCameraDoneTarget,
+  switchSweepMode,
+  type GuidedStep,
+  type SweepMode,
+} from './src/services/sweepFlow';
 
 function emptySession(): SweepSession {
   return {
@@ -30,10 +37,58 @@ export default function App() {
   const [step, setStep] = useState<SweepStep>('home');
   const [session, setSession] = useState<SweepSession>(emptySession);
   const [cameraReturnStep, setCameraReturnStep] = useState<SweepStep>('checklist');
+  // Guided Room Sweep vs Quick Camera Check, switched inside the active sweep.
+  const [sweepMode, setSweepMode] = useState<SweepMode>('guided');
+  const [guidedResumeStep, setGuidedResumeStep] = useState<GuidedStep>('location');
+  const [tutorialReplayKey, setTutorialReplayKey] = useState(0);
 
   const restart = () => {
     setSession(emptySession());
+    setSweepMode('guided');
+    setGuidedResumeStep('location');
+    setCameraReturnStep('checklist');
     setStep('home');
+  };
+
+  const startSweep = () => {
+    setSweepMode('guided');
+    setGuidedResumeStep('location');
+    setStep('location');
+  };
+
+  const changeSweepMode = (next: SweepMode) => {
+    const result = switchSweepMode(
+      {mode: sweepMode, step, guidedResumeStep},
+      next,
+    );
+    setSweepMode(result.mode);
+    setGuidedResumeStep(result.guidedResumeStep);
+    if (result.step !== step) {
+      setStep(result.step as SweepStep);
+    }
+  };
+
+  const leaveCamera = () => {
+    if (sweepMode === 'quick') {
+      const target = quickCameraDoneTarget(guidedResumeStep);
+      setSweepMode('guided');
+      setStep(target);
+      return;
+    }
+    setStep(cameraReturnStep);
+  };
+
+  const modeSwitcher =
+    step === 'home' ? null : (
+      <SweepModeSwitcher mode={sweepMode} onChange={changeSweepMode} />
+    );
+
+  // Keep the guided resume point current while the user moves through guided steps.
+  const goGuided = (next: GuidedStep) => {
+    if (isGuidedStep(next)) {
+      setGuidedResumeStep(next);
+    }
+    setStep(next);
   };
 
   return (
@@ -41,71 +96,81 @@ export default function App() {
       <StatusBar barStyle="light-content" />
       {step === 'home' && (
         <HomeScreen
-          onStart={() => setStep('location')}
-          onCameraScan={() => {
-            setCameraReturnStep('home');
-            setStep('camera');
-          }}
+          onStart={startSweep}
+          onReplayTutorial={() => setTutorialReplayKey(key => key + 1)}
         />
       )}
       {step === 'location' && (
         <LocationScreen
           initial={session.location}
+          modeSwitcher={modeSwitcher}
           onBack={() => setStep('home')}
           onContinue={location => {
             setSession(current => ({...current, location}));
-            setStep('network');
+            goGuided('network');
           }}
         />
       )}
       {step === 'network' && (
         <NetworkScreen
           initial={session.networkDevices}
-          onBack={() => setStep('location')}
+          modeSwitcher={modeSwitcher}
+          onBack={() => goGuided('location')}
           onContinue={networkDevices => {
             setSession(current => ({...current, networkDevices}));
-            setStep('bluetooth');
+            goGuided('bluetooth');
           }}
         />
       )}
       {step === 'bluetooth' && (
         <BluetoothScreen
           initial={session.bleDevices}
-          onBack={() => setStep('network')}
+          modeSwitcher={modeSwitcher}
+          onBack={() => goGuided('network')}
           onContinue={bleDevices => {
             setSession(current => ({...current, bleDevices}));
             setCameraReturnStep('checklist');
-            setStep('camera');
+            goGuided('camera');
           }}
         />
       )}
       {step === 'checklist' && (
         <ChecklistScreen
           items={session.checklist}
+          modeSwitcher={modeSwitcher}
           onChange={checklist => setSession(current => ({...current, checklist}))}
           onOpenCamera={() => {
             setCameraReturnStep('checklist');
-            setStep('camera');
+            goGuided('camera');
           }}
-          onContinue={() => setStep('summary')}
-          onBack={() => setStep('bluetooth')}
+          onContinue={() => goGuided('summary')}
+          onBack={() => goGuided('bluetooth')}
         />
       )}
       {step === 'camera' && (
         <CameraAssistScreen
+          quickMode={sweepMode === 'quick'}
+          doneLabel={
+            sweepMode === 'quick' ? 'Back to Guided Room Sweep' : 'Next: Physical Check'
+          }
+          modeSwitcher={
+            <SweepModeSwitcher mode={sweepMode} onChange={changeSweepMode} />
+          }
           onPhoto={photo => setSession(current => ({...current, photos: [...current.photos, photo]}))}
-          onDone={() => setStep(cameraReturnStep)}
+          onDone={leaveCamera}
         />
       )}
       {step === 'summary' && (
         <SummaryScreen
           session={session}
+          modeSwitcher={modeSwitcher}
           onNotes={notes => setSession(current => ({...current, notes}))}
-          onBack={() => setStep('checklist')}
+          onBack={() => goGuided('checklist')}
           onRestart={restart}
         />
       )}
-      <FirstRunTutorial />
+      <FirstRunTutorial replayKey={tutorialReplayKey} />
     </SafeAreaProvider>
   );
 }
+

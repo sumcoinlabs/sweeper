@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import type {ReactNode} from 'react';
 import {ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {
   Body,
@@ -20,11 +21,14 @@ export function SummaryScreen({
   onNotes,
   onBack,
   onRestart,
+  modeSwitcher,
 }: {
   session: SweepSession;
   onNotes: (notes: string) => void;
   onBack: () => void;
   onRestart: () => void;
+  /** Guided / Quick mode switcher rendered above the step content. */
+  modeSwitcher?: ReactNode;
 }) {
   const risk = useMemo(() => calculateRisk(session), [session]);
   const [notes, setNotes] = useState(session.notes);
@@ -95,6 +99,7 @@ export function SummaryScreen({
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content}>
+        {modeSwitcher}
         <Text style={styles.journey}>Step 4 of 4 · Honest review</Text>
         <Title>Sweep summary</Title>
         <RiskPill score={risk.score} label={risk.label} />

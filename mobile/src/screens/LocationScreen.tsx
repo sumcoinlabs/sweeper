@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
+import type {ReactNode} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
   Body,
@@ -20,10 +21,13 @@ export function LocationScreen({
   initial,
   onContinue,
   onBack,
+  modeSwitcher,
 }: {
   initial: LocationInfo | null;
   onContinue: (location: LocationInfo) => void;
   onBack: () => void;
+  /** Guided / Quick mode switcher rendered above the step content. */
+  modeSwitcher?: ReactNode;
 }) {
   const [location, setLocation] = useState<LocationInfo | null>(initial);
   const [loading, setLoading] = useState(!initial);
@@ -73,6 +77,7 @@ export function LocationScreen({
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
+        {modeSwitcher}
         <View>
           <Title>Confirm your location</Title>
           <Body>
