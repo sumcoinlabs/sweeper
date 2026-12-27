@@ -12,7 +12,7 @@ import {
   Title,
   palette,
 } from '../components/ui';
-import {submitSweep, uploadEvidencePhoto} from '../services/api';
+import {submitSweep} from '../services/api';
 import type {SweepSession} from '../types';
 import {calculateRisk} from '../utils/risk';
 
@@ -69,21 +69,20 @@ export function SummaryScreen({
       onNotes(notes);
       const payload = {...session, notes};
       const result = await submitSweep(payload);
-      const scanId = result?.scan?.id;
 
-      if (scanId && session.photos.length) {
-        for (let i = 0; i < session.photos.length; i += 1) {
-          setStatus(
-            `Uploading evidence photo ${i + 1}/${session.photos.length}…`,
-          );
-          await uploadEvidencePhoto(scanId, session.photos[i]);
-        }
-      }
+      const kept = result.photosKeptOnDevice;
+      const photoNote = kept
+        ? ` · ${kept} evidence photo${kept === 1 ? '' : 's'} kept on this device (photo upload is not available yet)`
+        : '';
+      const duplicateNote = result.duplicate_reporter
+        ? ' · you already reported this location, so it was updated'
+        : '';
+      const propertyStatus = result.property?.status
+        ? ` · location status: ${result.property.status.replace(/_/g, ' ')}`
+        : '';
 
       setStatus(
-        `Submitted successfully · scan ${scanId || 'stored'} · server risk: ${
-          result?.risk?.label || risk.label
-        } ${result?.risk?.score ?? risk.score}/100`,
+        `Submitted to Safeteed for review · report ${result.report_id}${propertyStatus}${duplicateNote}${photoNote}`,
       );
     } catch (e) {
       setStatus(
