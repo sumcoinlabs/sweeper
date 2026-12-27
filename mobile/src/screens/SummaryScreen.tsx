@@ -101,6 +101,10 @@ export function SummaryScreen({
           This is an evidence-weighted concern score, not a determination that a
           hidden camera exists.
         </Body>
+        <Body>
+          No lens glints or network hits seen yet is not an all-clear. Offline,
+          SD-card, or angled cameras still need a quick physical check.
+        </Body>
 
         <Card>
           <Subtitle>Current GPS location</Subtitle>

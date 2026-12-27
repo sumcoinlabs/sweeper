@@ -52,6 +52,7 @@ import {
   smoothReticlePosition,
 } from '../services/opticalLock';
 import type {EvidencePhoto} from '../types';
+import {BrandLogo} from '../components/BrandLogo';
 
 const ANALYSIS_WIDTH = 180;
 const ANALYSIS_HEIGHT = 240;
@@ -382,6 +383,12 @@ export function CameraAssistScreen({
     useState<StableOpticalState>(emptyStable());
   const [capturing, setCapturing] = useState(false);
   const [message, setMessage] = useState('');
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [panningTooFast, setPanningTooFast] =
+    useState(false);
+  const [modeTrackWidth, setModeTrackWidth] = useState(0);
+  const [infoContentHeight, setInfoContentHeight] =
+    useState(0);
 
   const projectCandidate = useCallback(
     (
@@ -438,6 +445,11 @@ export function CameraAssistScreen({
 
   const pulse = useRef(new Animated.Value(0)).current;
   const sweep = useRef(new Animated.Value(0)).current;
+  const infoAnim = useRef(new Animated.Value(0)).current;
+  const modeSlide = useRef(
+    new Animated.Value(0),
+  ).current;
+  const panHint = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Sound.setCategory('Ambient', true);
@@ -526,6 +538,30 @@ export function CameraAssistScreen({
   }, [pulse, sweep]);
 
   useEffect(() => {
+    Animated.timing(infoAnim, {
+      toValue: infoOpen ? 1 : 0,
+      duration: 260,
+      useNativeDriver: false,
+    }).start();
+  }, [infoAnim, infoContentHeight, infoOpen]);
+
+  useEffect(() => {
+    Animated.timing(modeSlide, {
+      toValue: mode === 'lens' ? 0 : 1,
+      duration: 240,
+      useNativeDriver: true,
+    }).start();
+  }, [mode, modeSlide]);
+
+  useEffect(() => {
+    Animated.timing(panHint, {
+      toValue: panningTooFast ? 1 : 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+  }, [panHint, panningTooFast]);
+
+  useEffect(() => {
     const reset = emptyStable();
     trackerRef.current = reset;
     holdRef.current = null;
@@ -539,6 +575,7 @@ export function CameraAssistScreen({
     lastAlertLevelRef.current = 'none';
     setState(reset);
     setMessage('');
+    setPanningTooFast(false);
 
     console.log(
       `[SWEEPER][OPTICAL] session mode=${mode} camera=${position} torch=${
@@ -1069,6 +1106,19 @@ export function CameraAssistScreen({
       };
       setState(next);
 
+      // HUD only: reuse the existing EFF rapid-pan check so the user sees
+      // when the phone is moving too fast for the reticle lock to settle.
+      const motionNow = lockMotionRef.current;
+      const tooFast =
+        motionNow.x != null &&
+        isRapidPan(
+          motionNow.emaMovement,
+          motionNow.stableFrames,
+        );
+      setPanningTooFast(current =>
+        current === tooFast ? current : tooFast,
+      );
+
       const alertLevel = strong
         ? 'strong'
         : visible
@@ -1325,7 +1375,7 @@ export function CameraAssistScreen({
           </Text>
         ) : null}
 
-        <SecondaryButton title="Done" onPress={onDone} />
+        <SecondaryButton title="Close" onPress={onDone} />
       </View>
     );
   }
@@ -1428,42 +1478,119 @@ export function CameraAssistScreen({
       />
 
       <View style={[styles.topBar, {top: insets.top + 8}]}>
-        <Pressable
-          onPress={selectLens}
-          style={[
-            styles.mode,
-            mode === 'lens' && styles.modeLens,
-          ]}>
-          <Text
-            style={[
-              styles.modeText,
-              mode === 'lens' && styles.modeTextActive,
-            ]}>
-            LENS
-          </Text>
-        </Pressable>
+        <BrandLogo size={40} style={styles.headerLogo} />
 
-        <Pressable
-          onPress={selectIr}
-          style={[
-            styles.mode,
-            mode === 'ir' && styles.modeIr,
-          ]}>
-          <Text
-            style={[
-              styles.modeText,
-              mode === 'ir' && styles.modeTextActive,
-            ]}>
-            IR
-          </Text>
-        </Pressable>
+        <View
+          style={styles.modeToggle}
+          accessibilityRole="tablist"
+          onLayout={event =>
+            setModeTrackWidth(
+              event.nativeEvent.layout.width,
+            )
+          }>
+          {modeTrackWidth > 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.modePill,
+                mode === 'ir' && styles.modePillIr,
+                {
+                  width: (modeTrackWidth - 8) / 2,
+                  transform: [
+                    {
+                      translateX: modeSlide.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [
+                          0,
+                          (modeTrackWidth - 8) / 2,
+                        ],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            />
+          ) : null}
+
+          <Pressable
+            onPress={selectLens}
+            accessibilityRole="tab"
+            accessibilityLabel="Lens Glint mode"
+            accessibilityState={{selected: mode === 'lens'}}
+            style={styles.mode}>
+            <Text
+              style={[
+                styles.modeGlyph,
+                mode === 'lens' && styles.modeGlyphLens,
+              ]}>
+              ◎
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.modeText,
+                mode === 'lens' && styles.modeTextActive,
+              ]}>
+              Lens Glint
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={selectIr}
+            accessibilityRole="tab"
+            accessibilityLabel="IR Check mode"
+            accessibilityState={{selected: mode === 'ir'}}
+            style={styles.mode}>
+            <Text
+              style={[
+                styles.modeGlyph,
+                mode === 'ir' && styles.modeGlyphIr,
+              ]}>
+              ◉
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.modeText,
+                mode === 'ir' && styles.modeTextActive,
+              ]}>
+              IR Check
+            </Text>
+          </Pressable>
+        </View>
 
         <Pressable
           onPress={onDone}
-          style={styles.doneButton}>
-          <Text style={styles.doneText}>DONE</Text>
+          accessibilityRole="button"
+          accessibilityLabel="Close scanner"
+          hitSlop={8}
+          style={styles.closeButton}>
+          <Text style={styles.closeText}>×</Text>
         </Pressable>
       </View>
+
+      <Animated.View
+        pointerEvents="none"
+        accessibilityLiveRegion="polite"
+        style={[
+          styles.panHint,
+          {top: insets.top + 70},
+          {
+            opacity: panHint,
+            transform: [
+              {
+                translateY: panHint.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-8, 0],
+                }),
+              },
+            ],
+          },
+        ]}>
+        <Text style={styles.panHintText}>
+          Moving too fast · pan slowly so the lock can settle
+        </Text>
+      </Animated.View>
 
       <View style={styles.scannerWrap}>
         <Animated.View
@@ -1713,17 +1840,16 @@ export function CameraAssistScreen({
           styles.bottomPanel,
           {bottom: Math.max(insets.bottom + 6, 12)},
         ]}>
-        <Text
-          style={[
-            styles.statusTitle,
-            state.visible && {color: alertColor},
-          ]}>
-          {statusTitle}
-        </Text>
-
-        <Text style={styles.statusBody}>
-          {statusBody}
-        </Text>
+        <View style={styles.statusRow}>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.statusTitle,
+              state.visible && {color: alertColor},
+            ]}>
+            {statusTitle}
+          </Text>
+        </View>
 
         <View style={styles.toolRow}>
           {mode === 'lens' ? (
@@ -1761,6 +1887,20 @@ export function CameraAssistScreen({
             ]}>
             <Text style={styles.soundButtonText}>
               {soundEnabled ? 'SOUND ON' : 'MUTED'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setInfoOpen(value => !value)}
+            accessibilityRole="button"
+            accessibilityLabel="Info and tips"
+            accessibilityState={{expanded: infoOpen}}
+            style={[
+              styles.soundButton,
+              infoOpen && styles.infoButtonOn,
+            ]}>
+            <Text style={styles.soundButtonText}>
+              {infoOpen ? 'HIDE TIPS ▴' : 'INFO / TIPS ▾'}
             </Text>
           </Pressable>
 
@@ -1806,19 +1946,68 @@ export function CameraAssistScreen({
           loading={capturing}
         />
 
-        {mode === 'ir' ? (
-          <Text style={styles.irTip}>
-            If IR is not visible, try the other camera. A TV
-            remote can be used as an optional sensitivity
-            check.
-          </Text>
-        ) : null}
 
-        <Text style={styles.disclaimer}>
-          Glass, LEDs and polished surfaces can also reflect
-          brightly. A highlighted point is a reason to inspect,
-          not proof of a hidden camera.
-        </Text>
+        <Animated.View
+          pointerEvents={infoOpen ? 'auto' : 'none'}
+          style={[
+            styles.infoDrawer,
+            {
+              height: infoAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, Math.max(infoContentHeight, 1)],
+              }),
+              opacity: infoAnim,
+            },
+          ]}>
+          <View
+            style={styles.infoDrawerInner}
+            onLayout={event => {
+              const measured = Math.ceil(
+                event.nativeEvent.layout.height,
+              );
+              setInfoContentHeight(current =>
+                current === measured ? current : measured,
+              );
+            }}
+            accessibilityElementsHidden={!infoOpen}
+            importantForAccessibility={
+              infoOpen ? 'auto' : 'no-hide-descendants'
+            }>
+            <Text style={styles.statusBody}>
+              {statusBody}
+            </Text>
+
+            {mode === 'ir' ? (
+              <Text style={styles.irTip}>
+                If IR is not visible, try the other camera. A TV
+                remote can be used as an optional sensitivity
+                check.
+              </Text>
+            ) : null}
+
+            <Text style={styles.infoCue}>
+              • Lens Glint: angle the phone slightly and pan
+              slowly about 2–6 ft from smoke detectors, clocks,
+              outlets and vents so the 1.8–2.2 s reticle lock
+              can stabilize.
+            </Text>
+            <Text style={styles.infoCue}>
+              • IR Check: dim or turn off the room lights, then
+              look for small white or purple points.
+            </Text>
+            <Text style={styles.infoHonest}>
+              No lens glints seen yet is not an all-clear.
+              Offline, SD-card, or angled cameras still need a
+              quick physical check.
+            </Text>
+
+            <Text style={styles.disclaimer}>
+              Glass, LEDs and polished surfaces can also reflect
+              brightly. A highlighted point is a reason to inspect,
+              not proof of a hidden camera.
+            </Text>
+          </View>
+        </Animated.View>
       </View>
     </View>
   );
@@ -1849,48 +2038,99 @@ const styles = StyleSheet.create({
   },
   topBar: {
     position: 'absolute',
-    left: 16,
-    right: 16,
+    left: 12,
+    right: 12,
     height: 54,
     borderRadius: 18,
-    padding: 6,
+    padding: 5,
     flexDirection: 'row',
-    gap: 6,
+    alignItems: 'center',
+    gap: 8,
     backgroundColor: 'rgba(5,9,15,0.92)',
     borderWidth: 1,
     borderColor: 'rgba(90,120,155,0.45)',
   },
+  headerLogo: {
+    marginLeft: 1,
+  },
+  modeToggle: {
+    flex: 1,
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: 'rgba(16,24,34,0.9)',
+  },
+  modePill: {
+    position: 'absolute',
+    left: 4,
+    top: 4,
+    bottom: 4,
+    borderRadius: 11,
+    backgroundColor: '#10342f',
+    borderWidth: 1,
+    borderColor: 'rgba(85,214,190,0.75)',
+  },
+  modePillIr: {
+    backgroundColor: '#281c43',
+    borderColor: 'rgba(184,137,255,0.75)',
+  },
   mode: {
     flex: 1,
-    borderRadius: 13,
+    borderRadius: 11,
+    flexDirection: 'row',
+    gap: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modeLens: {
-    backgroundColor: '#10342f',
+  modeGlyph: {
+    color: '#8492a4',
+    fontSize: 15,
+    fontWeight: '900',
   },
-  modeIr: {
-    backgroundColor: '#281c43',
+  modeGlyphLens: {
+    color: '#55d6be',
+  },
+  modeGlyphIr: {
+    color: '#c3a6ff',
   },
   modeText: {
     color: '#8492a4',
     fontWeight: '900',
-    letterSpacing: 1,
+    fontSize: 12,
+    letterSpacing: 0.3,
   },
   modeTextActive: {
     color: '#fff',
   },
-  doneButton: {
-    paddingHorizontal: 13,
+  closeButton: {
+    width: 42,
+    alignSelf: 'stretch',
     borderRadius: 13,
     backgroundColor: '#192330',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  doneText: {
+  closeText: {
     color: '#dce5ee',
-    fontWeight: '900',
+    fontWeight: '700',
+    fontSize: 26,
+    lineHeight: 30,
+  },
+  panHint: {
+    position: 'absolute',
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 99,
+    backgroundColor: 'rgba(60,40,8,0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,180,77,0.8)',
+  },
+  panHintText: {
+    color: '#ffd08a',
     fontSize: 12,
+    fontWeight: '800',
   },
   scannerWrap: {
     position: 'absolute',
@@ -2034,26 +2274,59 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
     borderColor: 'rgba(85,214,190,0.30)',
-    backgroundColor: 'rgba(4,8,14,0.95)',
-    padding: 15,
+    backgroundColor: 'rgba(4,8,14,0.92)',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 12,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   statusTitle: {
     color: '#55d6be',
-    fontSize: 23,
-    lineHeight: 28,
+    fontSize: 18,
+    lineHeight: 23,
     fontWeight: '900',
+    flexShrink: 1,
   },
   statusBody: {
     color: '#e1e8ef',
-    fontSize: 15,
-    lineHeight: 21,
-    marginTop: 5,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  infoButtonOn: {
+    borderColor: '#55d6be',
+    backgroundColor: 'rgba(85,214,190,0.14)',
+  },
+  infoDrawer: {
+    overflow: 'hidden',
+  },
+  infoDrawerInner: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    paddingTop: 10,
+  },
+  infoCue: {
+    color: '#c5d2df',
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 6,
+  },
+  infoHonest: {
+    color: '#ffd08a',
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+    marginTop: 7,
   },
   toolRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 11,
+    marginTop: 8,
   },
   toolButton: {
     flex: 1,
