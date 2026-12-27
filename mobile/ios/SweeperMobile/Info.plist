@@ -76,6 +76,9 @@
 		<string>_vapix-https._tcp</string>
 		<string>_googlecast._tcp</string>
 		<string>_airplay._tcp</string>
+		<string>_raop._tcp</string>
+		<string>_onvif._tcp</string>
+		<string>_camera._tcp</string>
 	</array>
 </dict>
 </plist>

@@ -71,6 +71,8 @@ const NORMAL_HINTS: Array<{label: string; tokens: string[]}> = [
 
 const DIRECT_CAMERA_SERVICES = new Set([
   '_rtsp._tcp',
+  '_onvif._tcp',
+  '_camera._tcp',
   '_axis-video._tcp',
   '_axis-nvr._tcp',
   '_vapix-http._tcp',
@@ -130,6 +132,18 @@ const LIMITATIONS = [
   'iPhone apps cannot read other devices\' hardware addresses, so Sweeper identifies vendors only from names and banners a device sends.',
 ];
 
+/**
+ * HomeKit (_hap._tcp) is camera evidence only when its DNS-SD TXT category is
+ * ci=17 (IP Camera) or ci=18 (Video Doorbell). Lights, plugs, bridges, TVs and
+ * HomeKit advertisements without TXT are never treated as cameras.
+ */
+function isHomeKitCameraService(service: {type: string; txt?: Record<string, string>}): boolean {
+  if ((service.type || '').toLowerCase() !== '_hap._tcp' || !service.txt) return false;
+  const ci = Object.entries(service.txt).find(([key]) => key.toLowerCase() === 'ci')?.[1];
+  const id = Number.parseInt(String(ci ?? '').trim(), 10);
+  return id === 17 || id === 18;
+}
+
 export function classifyNetworkConfidence(device: NetworkDevice): NetworkConfidence {
   const text = corpus(device);
   const vendor = matchCameraVendor(text);
@@ -138,8 +152,9 @@ export function classifyNetworkConfidence(device: NetworkDevice): NetworkConfide
   const confirmedRtsp = (device.fingerprints || []).filter(
     item => item.protocol === 'rtsp' && item.confirmed,
   );
-  const cameraServices = (device.bonjourServices || []).filter(service =>
-    DIRECT_CAMERA_SERVICES.has(service.type),
+  const cameraServices = (device.bonjourServices || []).filter(
+    service =>
+      DIRECT_CAMERA_SERVICES.has(service.type) || isHomeKitCameraService(service),
   );
   const onvifVideo = device.onvif?.videoDevice === true;
   const openRtsp = device.openPorts.filter(port => RTSP_PORTS.includes(port));

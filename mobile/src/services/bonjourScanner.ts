@@ -26,6 +26,9 @@ export const BONJOUR_SERVICE_TYPES = [
   '_vapix-https._tcp',
   '_googlecast._tcp',
   '_airplay._tcp',
+  '_raop._tcp',
+  '_onvif._tcp',
+  '_camera._tcp',
 ] as const;
 
 export async function ensureLocalNetworkPermission(): Promise<void> {

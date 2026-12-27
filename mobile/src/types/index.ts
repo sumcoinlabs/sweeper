@@ -24,6 +24,8 @@ export type BonjourServiceFinding = {
   name: string;
   hostname?: string;
   port?: number;
+  /** DNS-SD TXT key/value pairs (keys lower-cased), when learned via multicast mDNS. */
+  txt?: Record<string, string>;
 };
 
 export type SsdpServiceFinding = {
