@@ -7,6 +7,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
 import {
   Animated,
@@ -345,9 +346,18 @@ function distance(
 export function CameraAssistScreen({
   onPhoto,
   onDone,
+  modeSwitcher,
+  quickMode = false,
+  doneLabel = 'Next: Physical Check',
 }: {
   onPhoto: (photo: EvidencePhoto) => void;
   onDone: () => void;
+  /** Guided / Quick sweep mode switcher, shown under the scanner top bar. */
+  modeSwitcher?: ReactNode;
+  /** True while the sweep is in Quick Camera Check mode. */
+  quickMode?: boolean;
+  /** Label for the button that leaves the scanner. */
+  doneLabel?: string;
 }) {
   const insets = useSafeAreaInsets();
   const {
@@ -1366,6 +1376,9 @@ export function CameraAssistScreen({
   if (!hasPermission) {
     return (
       <View style={styles.permission}>
+        {modeSwitcher ? (
+          <View style={styles.permissionSwitcher}>{modeSwitcher}</View>
+        ) : null}
         <Text style={styles.permissionTitle}>
           Camera Scanner
         </Text>
@@ -1491,6 +1504,13 @@ export function CameraAssistScreen({
         onPipelineIssue={onPipelineIssue}
       />
 
+      {modeSwitcher ? (
+        <View
+          style={[styles.sweepModeBar, {top: insets.top + 70}]}>
+          {modeSwitcher}
+        </View>
+      ) : null}
+
       <View style={[styles.topBar, {top: insets.top + 8}]}>
         <BrandLogo size={40} style={styles.headerLogo} />
 
@@ -1588,7 +1608,7 @@ export function CameraAssistScreen({
         accessibilityLiveRegion="polite"
         style={[
           styles.panHint,
-          {top: insets.top + 70},
+          {top: insets.top + (modeSwitcher ? 124 : 70)},
           {
             opacity: panHint,
             transform: [
@@ -1954,9 +1974,15 @@ export function CameraAssistScreen({
           </View>
         ) : null}
 
-        <Text style={styles.message}>
-          {guidedStepForScreen('camera', mode).title}
-        </Text>
+        {quickMode ? (
+          <Text style={styles.message}>
+            Quick Camera Check: look for lens glints and infrared light.
+          </Text>
+        ) : (
+          <Text style={styles.message}>
+            {guidedStepForScreen('camera', mode).title}
+          </Text>
+        )}
         <Text style={styles.message}>
           {
             opticalSignalQuality({
@@ -1992,7 +2018,7 @@ export function CameraAssistScreen({
           loading={capturing}
         />
 
-        <SecondaryButton title="Next: Physical Check" onPress={onDone} />
+        <SecondaryButton title={doneLabel} onPress={onDone} />
 
 
         <Animated.View
@@ -2082,6 +2108,19 @@ const styles = StyleSheet.create({
     color: palette.muted,
     fontSize: 17,
     lineHeight: 25,
+    marginBottom: 12,
+  },
+  sweepModeBar: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    paddingHorizontal: 6,
+    paddingTop: 4,
+    borderRadius: 16,
+    backgroundColor: 'rgba(5,9,15,0.88)',
+  },
+  permissionSwitcher: {
+    alignSelf: 'stretch',
     marginBottom: 12,
   },
   topBar: {
