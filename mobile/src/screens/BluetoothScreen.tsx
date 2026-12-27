@@ -1,4 +1,5 @@
-import React, {useEffect, useMemo, useState} from 'react';
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Alert,
   ScrollView,
@@ -21,7 +22,10 @@ import {
   ScanPulse,
   StatTile,
 } from '../components/ScanVisual';
-import {scanBluetooth} from '../services/bluetoothScanner';
+import {
+  cancelBluetoothScan,
+  scanBluetooth,
+} from '../services/bluetoothScanner';
 import type {
   BleDeviceFinding,
   BleProximity,
@@ -184,20 +188,43 @@ export function BluetoothScreen({
     [devices],
   );
 
+  // Tracks mount state and an in-flight scan so a double tap cannot start a
+  // second scan and an unmounted screen never receives state updates.
+  const mountedRef = useRef(true);
+  const scanningRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (scanningRef.current) {
+        cancelBluetoothScan('Bluetooth screen closed');
+      }
+    };
+  }, []);
+
   const scan = async () => {
+    if (scanningRef.current) return;
+    scanningRef.current = true;
+
     setLoading(true);
     setAttempted(true);
     setError('');
     setCount(0);
 
     try {
-      const found = await scanBluetooth(BLE_SCAN_MS, setCount);
-      setDevices(found);
+      const found = await scanBluetooth(BLE_SCAN_MS, value => {
+        if (mountedRef.current) setCount(value);
+      });
+      if (mountedRef.current) setDevices(found);
     } catch (e) {
-      setDevices([]);
-      setError(e instanceof Error ? e.message : String(e));
+      if (mountedRef.current) {
+        setDevices([]);
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setLoading(false);
+      scanningRef.current = false;
+      if (mountedRef.current) setLoading(false);
     }
   };
 
@@ -309,17 +336,17 @@ export function BluetoothScreen({
             <View style={styles.stats}>
               <StatTile
                 value={devices.length}
-                label="advertisers heard"
+                label={devices.length === 1 ? 'device found' : 'devices found'}
                 accent="#5AA8FF"
               />
               <StatTile
                 value={recognizedCount}
-                label="recognized devices"
+                label={recognizedCount === 1 ? 'named device' : 'named devices'}
                 accent="#58D6C0"
               />
               <StatTile
                 value={unclassifiedCount}
-                label="anonymous / other"
+                label="unnamed"
                 accent="#A984FF"
               />
             </View>

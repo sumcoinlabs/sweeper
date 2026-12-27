@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 export type SweepStep =
   | 'home'
   | 'location'
@@ -68,6 +69,11 @@ export type NetworkDevice = {
   discoverySources?: Array<'icmp' | 'tcp' | 'mdns' | 'ssdp'>;
   suspicionScore: number;
   reasons: string[];
+  /** Present when the device answered ONVIF WS-Discovery. */
+  onvif?: {
+    videoDevice: boolean;
+    details?: import('../services/onvifScanner').OnvifDetails;
+  };
 };
 
 export type BleProximity =
