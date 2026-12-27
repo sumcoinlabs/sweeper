@@ -23,6 +23,8 @@ import {errorMessage, withTimeout} from './reliability';
 import {probeRtspWithDescribeFallback} from './rtspProbe';
 import {capUncorroboratedScore} from './detectionGuards';
 import {discoverOnvif} from './onvifScanner';
+import {scanMdnsMulticast} from './mdnsMulticastScanner';
+import {isCameraMdnsService} from './mdnsClassification';
 
 type Progress = {
   phase: 'icmp' | 'tcp' | 'fingerprint' | 'mdns' | 'ssdp';
@@ -68,6 +70,8 @@ const RTSP_PORTS = new Set([554, 8554, 10554]);
 
 const directCameraServiceTypes = new Set([
   '_rtsp._tcp',
+  '_onvif._tcp',
+  '_camera._tcp',
   '_axis-video._tcp',
   '_axis-nvr._tcp',
   '_vapix-http._tcp',
@@ -195,7 +199,8 @@ function buildNetworkAssessment(
   );
 
   const cameraBonjour = device.bonjourServices.filter(
-    service => directCameraServiceTypes.has(service.type),
+    service =>
+      directCameraServiceTypes.has(service.type) || isCameraMdnsService(service),
   );
 
   const cameraSsdp = device.ssdpServices.filter(service =>
@@ -386,8 +391,9 @@ function classify(device: MutableDevice): NetworkDevice {
     );
   }
 
-  const directServices = device.bonjourServices.filter(service =>
-    directCameraServiceTypes.has(service.type),
+  const directServices = device.bonjourServices.filter(
+    service =>
+      directCameraServiceTypes.has(service.type) || isCameraMdnsService(service),
   );
 
   if (directServices.length) {
@@ -633,6 +639,19 @@ export async function scanLocalNetwork(
     );
   })();
 
+  // Multicast DNS-SD (224.0.0.251:5353) runs alongside Bonjour browsing so
+  // TXT records (e.g. HomeKit ci= category) are available. Never fails the sweep.
+  const multicastPromise = (async () => {
+    try {
+      return await scanMdnsMulticast();
+    } catch (error) {
+      console.warn(
+        '[SWEEPER][WIFI][MDNS-MCAST] unavailable: ' + errorMessage(error),
+      );
+      return null;
+    }
+  })();
+
   // ONVIF WS-Discovery runs alongside mDNS/SSDP; it never fails the sweep.
   const onvifPromise = discoverOnvif({localIPv4: ip}).catch(() => []);
 
@@ -873,6 +892,56 @@ export async function scanLocalNetwork(
 
   // Both promises catch internally; allSettled is a second safety net.
   await Promise.allSettled([mdnsPromise, ssdpPromise]);
+
+  try {
+    const multicast = await multicastPromise;
+    for (const item of multicast?.services || []) {
+      const ipv4 = item.addresses.find(address => isIpv4(address));
+      let device: MutableDevice | undefined;
+      if (ipv4) {
+        if (ipv4 === ip) continue; // the phone itself
+        device = getDevice(ipv4, ipv4);
+      } else if (item.hostname) {
+        // No address record: attach to a host Bonjour already resolved, or
+        // list it under its advertised hostname (same as Bonjour-only finds).
+        const host = item.hostname.toLowerCase();
+        device =
+          [...devices.values()].find(
+            candidate => (candidate.hostname || '').toLowerCase() === host,
+          ) || getDevice(item.hostname, item.hostname);
+      }
+      if (!device) continue;
+      if (item.hostname && !device.hostname) device.hostname = item.hostname;
+
+      const existing = device.bonjourServices.find(
+        service => service.type === item.serviceType && service.name === item.name,
+      );
+      if (existing) {
+        if (Object.keys(item.txt).length > 0) {
+          existing.txt = {...(existing.txt || {}), ...item.txt};
+        }
+        if (!existing.port && item.port) existing.port = item.port;
+      } else {
+        device.bonjourServices.push({
+          type: item.serviceType,
+          name: item.name,
+          hostname: item.hostname,
+          port: item.port,
+          txt: Object.keys(item.txt).length > 0 ? item.txt : undefined,
+        });
+      }
+      addSource(device.discoverySources, 'mdns');
+      console.log(
+        '[SWEEPER][WIFI][MDNS-MCAST] ip=' + (ipv4 || item.hostname || 'unknown') +
+          ' name=' + item.name + ' type=' + item.serviceType +
+          ' tier=' + item.classification.tier,
+      );
+    }
+  } catch (error) {
+    console.warn(
+      '[SWEEPER][WIFI][MDNS-MCAST] merge skipped: ' + errorMessage(error),
+    );
+  }
 
   try {
     const onvif = await onvifPromise;

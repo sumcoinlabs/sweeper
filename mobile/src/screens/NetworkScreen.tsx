@@ -25,6 +25,10 @@ import {
   StatTile,
 } from '../components/ScanVisual';
 import {scanLocalNetwork} from '../services/networkScanner';
+import {
+  getLastMdnsMulticastReport,
+  type MdnsMulticastReport,
+} from '../services/mdnsMulticastScanner';
 import {OnvifResults} from '../components/OnvifResults';
 import type {NetworkAssessment, NetworkDevice} from '../types';
 import {
@@ -148,6 +152,8 @@ export function NetworkScreen({
   const [liveCount, setLiveCount] = useState(0);
   const [error, setError] = useState('');
   const [attempted, setAttempted] = useState(initial.length > 0);
+  const [multicastReport, setMulticastReport] =
+    useState<MdnsMulticastReport | null>(null);
 
   const cautions = useMemo(
     () => devices.filter(device => assessmentFor(device).backendReview),
@@ -185,6 +191,7 @@ export function NetworkScreen({
     setLoading(true);
     setAttempted(true);
     setError('');
+    setMulticastReport(null);
     setScanStage(0);
     setScanProgress(0.05);
     setLiveCount(0);
@@ -225,6 +232,7 @@ export function NetworkScreen({
             }`
           : 'Complete · no camera-specific Wi-Fi findings',
       );
+      setMulticastReport(getLastMdnsMulticastReport());
     } catch (e) {
       setDevices([]);
       setProgressText('');
@@ -369,6 +377,13 @@ export function NetworkScreen({
                 </View>
               </View>
             </Card>
+
+            {multicastReport && multicastReport.status !== 'not_run' ? (
+              <Card>
+                <Subtitle>Multicast DNS-SD</Subtitle>
+                <Body>{multicastReport.note}</Body>
+              </Card>
+            ) : null}
 
             <View style={styles.stats}>
               <StatTile
