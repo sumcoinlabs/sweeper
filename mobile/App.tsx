@@ -12,6 +12,7 @@ import type {SweepSession, SweepStep} from './src/types';
 import {DEFAULT_CHECKLIST} from './src/utils/checklist';
 import {createAnonymousId} from './src/utils/id';
 import {palette} from './src/components/ui';
+import {FirstRunTutorial} from './src/components/FirstRunTutorial';
 
 function emptySession(): SweepSession {
   return {
@@ -103,6 +104,7 @@ export default function App() {
           onRestart={restart}
         />
       )}
+      <FirstRunTutorial />
     </SafeAreaProvider>
   );
 }

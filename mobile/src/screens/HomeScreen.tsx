@@ -1,5 +1,6 @@
 import React from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {BrandLogo} from '../components/BrandLogo';
 import {
   Body,
   Card,
@@ -24,7 +25,10 @@ export function HomeScreen({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
-          <Text style={styles.brand}>SWEEPER</Text>
+          <View style={styles.brandRow}>
+            <BrandLogo size={44} />
+            <Text style={styles.brand}>SWEEPER</Text>
+          </View>
           <Title>Check a room for signs of hidden surveillance.</Title>
           <Body>
             Use the camera scanner immediately, or run the full room sweep for
@@ -71,11 +75,16 @@ const styles = StyleSheet.create({
   hero: {
     marginBottom: 2,
   },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 12,
+  },
   brand: {
     color: palette.accent,
     fontWeight: '900',
     letterSpacing: 4,
-    marginBottom: 12,
   },
   cameraCard: {
     borderColor: '#55d6be',
