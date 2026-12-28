@@ -172,7 +172,7 @@ export function ChecklistScreen({
 
 const styles = StyleSheet.create({
   journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
-  content: {paddingTop: 10, paddingBottom: 12},
+  content: {paddingTop: 10, paddingBottom: 48},
   progressRow: {
     marginTop: 16,
     marginBottom: 8,

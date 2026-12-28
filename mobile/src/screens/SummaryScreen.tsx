@@ -202,7 +202,7 @@ export function SummaryScreen({
 
 const styles = StyleSheet.create({
   journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
-  content: {paddingBottom: 12},
+  content: {paddingBottom: 48},
   location: {
     color: palette.text,
     fontSize: 16,

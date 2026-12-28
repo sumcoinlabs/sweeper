@@ -494,9 +494,9 @@ export function BluetoothScreen({
 
 const styles = StyleSheet.create({
   journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
-  subtleAgain: {alignSelf: 'center', paddingVertical: 10},
-  subtleAgainText: {color: '#708095', fontSize: 13, fontWeight: '600'},
-  content: {paddingTop: 10, paddingBottom: 12},
+  subtleAgain: {alignSelf: 'center', paddingVertical: 12, minHeight: 44, justifyContent: 'center'},
+  subtleAgainText: {color: '#c3d0dc', fontSize: 14, fontWeight: '600'},
+  content: {paddingTop: 10, paddingBottom: 48},
   errorCard: {borderColor: '#5b2a31'},
   tipStrip: {
     flexDirection: 'row',
