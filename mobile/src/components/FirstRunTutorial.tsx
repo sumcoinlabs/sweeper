@@ -223,7 +223,7 @@ export function FirstRunTutorial({replayKey = 0}: {replayKey?: number}) {
               <Text style={styles.nextText}>{last ? 'Got it' : 'Next'}</Text>
             </Pressable>
             <View pointerEvents="none" style={styles.tapHint}>
-              <TapFingerHint active={visible} />
+              <TapFingerHint active={visible && !reduceMotion} />
             </View>
           </View>
         </View>

@@ -36,7 +36,6 @@ export function HomeScreen({
   onOpenSettings?: () => void;
 }) {
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [firstRunSeen, setFirstRunSeen] = useState(true);
   const [hintVisible, setHintVisible] = useState(false);
   const entrance = useRef(new Animated.Value(0)).current;
   const breathAnim = useRef(new Animated.Value(1)).current;
@@ -57,11 +56,8 @@ export function HomeScreen({
   useEffect(() => {
     let cancelled = false;
     loadFirstRunTutorialSeen().then(seen => {
-      if (!cancelled) {
-        setFirstRunSeen(seen);
-        if (!seen) {
-          setHintVisible(true);
-        }
+      if (!cancelled && !seen) {
+        setHintVisible(true);
       }
     });
     return () => {
@@ -208,8 +204,8 @@ const styles = StyleSheet.create({
   },
   fingerHint: {
     position: 'absolute',
-    right: -36,
-    bottom: -68,
+    right: 8,
+    top: 28,
   },
   secondary: {
     marginTop: 12,

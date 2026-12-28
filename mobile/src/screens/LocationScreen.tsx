@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
-import {AccessibilityInfo, Linking, Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Linking, Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
   Body,
   Card,
@@ -48,6 +48,8 @@ export function LocationScreen({
     !!location &&
     Number.isFinite(location.accuracy) &&
     (location.accuracy ?? Infinity) <= MAX_SWEEP_ACCURACY_METERS;
+
+  const settingsHelpful = !!error && /permission|access is not available|Precise|accuracy/i.test(error);
 
   const capture = async () => {
     setLoading(true);
@@ -100,13 +102,9 @@ export function LocationScreen({
             <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : null}
-        {(() => {
-          const settingsHelpful = !!error && /permission|access is not available|Precise|accuracy/i.test(error);
-          if (!settingsHelpful) return null;
-          return (
-            <SecondaryButton title="Open Settings" onPress={() => { void Linking.openSettings(); }} />
-          );
-        })()}
+        {settingsHelpful && (
+          <SecondaryButton title="Open Settings" onPress={() => { void Linking.openSettings(); }} />
+        )}
 
         {location ? (
           <Card style={styles.locationCard}>
