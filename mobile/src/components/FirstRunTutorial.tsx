@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BrandLogo} from './BrandLogo';
+import {TapFingerHint} from './TapFingerHint';
 import {
   TUTORIAL_STEPS,
   TUTORIAL_STEP_COUNT,
@@ -186,12 +187,17 @@ export function FirstRunTutorial({replayKey = 0}: {replayKey?: number}) {
             style={styles.skipButton}>
             <Text style={styles.skipText}>Skip</Text>
           </Pressable>
-          <Pressable
-            onPress={() => advance('next')}
-            accessibilityRole="button"
-            style={styles.nextButton}>
-            <Text style={styles.nextText}>{last ? 'Got it' : 'Next'}</Text>
-          </Pressable>
+          <View style={styles.nextAnchor}>
+            <Pressable
+              onPress={() => advance('next')}
+              accessibilityRole="button"
+              style={styles.nextButton}>
+              <Text style={styles.nextText}>{last ? 'Got it' : 'Next'}</Text>
+            </Pressable>
+            <View pointerEvents="none" style={styles.tapHint}>
+              <TapFingerHint active={visible} />
+            </View>
+          </View>
         </View>
       </Animated.View>
     </Animated.View>
@@ -276,6 +282,19 @@ const styles = StyleSheet.create({
     color: '#9bb4c0',
     fontSize: 15,
     fontWeight: '700',
+  },
+  // Places the tapping finger below-right of Next / Got it, fingertip aimed at it.
+  tapHint: {
+    position: 'absolute',
+    right: -40,
+    bottom: -74,
+  },
+  nextAnchor: {
+    position: 'relative',
+    minHeight: 44,
+    minWidth: 110,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   nextButton: {
     minHeight: 44,
