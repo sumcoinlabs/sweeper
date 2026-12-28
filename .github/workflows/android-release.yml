@@ -1,0 +1,87 @@
+name: Android APK Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-release.yml"
+      - "mobile/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Test, build APK, publish GitHub Release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Jest tests
+        run: npx jest --ci
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build release APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+
+      - name: Name APK
+        id: apk
+        run: |
+          set -euo pipefail
+          src=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+          short=$(echo "${GITHUB_SHA}" | cut -c1-7)
+          name="Safeteed-Android-${short}.apk"
+          cp "$src" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          ls -la "$name"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: mobile/${{ steps.apk.outputs.name }}
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_NAME: ${{ steps.apk.outputs.name }}
+        run: |
+          set -euo pipefail
+          short=$(echo "${GITHUB_SHA}" | cut -c1-7)
+          tag="safeteed-android-${short}"
+          gh release create "$tag" "$APK_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Safeteed Android preview ${short}" \
+            --notes "Android APK built by GitHub Actions from commit ${GITHUB_SHA} after TypeScript and Jest passed. Signed with the project's debug keystore, same as earlier preview builds."
