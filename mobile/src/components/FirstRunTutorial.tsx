@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   Easing,
   Pressable,
@@ -30,9 +31,23 @@ export function FirstRunTutorial({replayKey = 0}: {replayKey?: number}) {
   const insets = useSafeAreaInsets();
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const overlay = useRef(new Animated.Value(0)).current;
   const entrance = useRef(new Animated.Value(0)).current;
   const stepAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
+    const sub = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      setReduceMotion,
+    );
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +73,11 @@ export function FirstRunTutorial({replayKey = 0}: {replayKey?: number}) {
     if (!visible) {
       return;
     }
+    if (reduceMotion) {
+      overlay.setValue(1);
+      entrance.setValue(1);
+      return;
+    }
     Animated.parallel([
       Animated.timing(overlay, {
         toValue: 1,
@@ -66,15 +86,19 @@ export function FirstRunTutorial({replayKey = 0}: {replayKey?: number}) {
       }),
       Animated.timing(entrance, {
         toValue: 1,
-        duration: 380,
+        duration: 300,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
-  }, [entrance, overlay, visible]);
+  }, [entrance, overlay, reduceMotion, visible]);
 
   const dismiss = () => {
     markFirstRunTutorialSeen();
+    if (reduceMotion) {
+      setVisible(false);
+      return;
+    }
     Animated.parallel([
       Animated.timing(overlay, {
         toValue: 0,
@@ -93,6 +117,10 @@ export function FirstRunTutorial({replayKey = 0}: {replayKey?: number}) {
     const result = tutorialAction(action, step);
     if (result.finished) {
       dismiss();
+      return;
+    }
+    if (reduceMotion) {
+      setStep(result.step);
       return;
     }
     Animated.timing(stepAnim, {

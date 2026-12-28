@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
-import {Linking, Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Linking, Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
   Body,
   Card,
@@ -100,9 +100,13 @@ export function LocationScreen({
             <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : null}
-        {error ? (
-          <SecondaryButton title="Open Settings" onPress={() => { void Linking.openSettings(); }} />
-        ) : null}
+        {(() => {
+          const settingsHelpful = !!error && /permission|access is not available|Precise|accuracy/i.test(error);
+          if (!settingsHelpful) return null;
+          return (
+            <SecondaryButton title="Open Settings" onPress={() => { void Linking.openSettings(); }} />
+          );
+        })()}
 
         {location ? (
           <Card style={styles.locationCard}>
@@ -114,13 +118,13 @@ export function LocationScreen({
             </View>
             {area ? <Text style={styles.area}>{area}</Text> : null}
             <Text style={styles.coords}>
-              {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+              {accurate ? 'Location locked' : 'Approximate location'}{' · ±'}{Math.round(location.accuracy ?? 0)}{' m'}
             </Text>
-            <Body>
-              Accuracy about {Math.round(location.accuracy ?? 0)} m · required:
-              {' '}
-              {MAX_SWEEP_ACCURACY_METERS} m or better
-            </Body>
+            {!accurate && (
+              <Body>
+                Needs {MAX_SWEEP_ACCURACY_METERS} m or better
+              </Body>
+            )}
             {!accurate && (
               <Body>
                 {Platform.OS === 'ios'
