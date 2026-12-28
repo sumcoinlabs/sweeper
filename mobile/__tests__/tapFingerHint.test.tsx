@@ -151,7 +151,7 @@ describe('FirstRunTutorial tap finger hint', () => {
 
   it('shows the non-blocking hint on all three steps', async () => {
     const renderer = await renderTutorial();
-    expect(hasText(renderer, 'Welcome to Sweeper')).toBe(true);
+    expect(hasText(renderer, 'Welcome to Safeteed')).toBe(true);
     expect(hints(renderer).length).toBe(1);
     expect(hints(renderer)[0].props.pointerEvents).toBe('none');
 

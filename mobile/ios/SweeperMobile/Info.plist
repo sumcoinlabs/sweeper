@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>SweeperMobile</string>
+	<string>Safeteed</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -34,13 +34,13 @@
 		<true/>
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Sweeper scans nearby Bluetooth devices as one signal in a room sweep.</string>
+	<string>Safeteed scans nearby Bluetooth devices as one signal in a room sweep.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Sweeper uses the camera to help inspect suspicious objects and capture evidence photos.</string>
+	<string>Safeteed uses the camera to help inspect suspicious objects and capture evidence photos.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Sweeper uses the local network to discover nearby devices and services that may help identify cameras or other network equipment.</string>
+	<string>Safeteed uses the local network to discover nearby devices and services that may help identify cameras or other network equipment.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Sweeper uses your location to tag the property being swept.</string>
+	<string>Safeteed uses your location to tag the property being swept.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
