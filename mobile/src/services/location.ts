@@ -32,9 +32,9 @@ async function requestLocationPermission(): Promise<boolean> {
   const result = await PermissionsAndroid.request(
     PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
     {
-      title: 'Sweeper location access',
+      title: 'Safeteed location access',
       message:
-        'Sweeper needs precise location while you perform a sweep so the report can be tied to the correct property.',
+        'Safeteed needs precise location while you perform a sweep so the report can be tied to the correct property.',
       buttonPositive: 'Allow',
       buttonNegative: 'Not now',
     },
@@ -75,19 +75,19 @@ function friendlyLocationError(error: unknown): Error {
 
   if (source?.code === 1) {
     return new Error(
-      'Location access is not available to Sweeper. Enable Location Services and allow location access, then try again.',
+      'Location access is not available to Safeteed. Enable Location Services and allow location access, then try again.',
     );
   }
 
   if (source?.code === 2) {
     return new Error(
-      'Sweeper could not obtain a usable GPS fix. Move near a window or outdoors briefly and try again.',
+      'Safeteed could not obtain a usable GPS fix. Move near a window or outdoors briefly and try again.',
     );
   }
 
   if (source?.code === 3) {
     return new Error(
-      'Sweeper could not obtain a precise GPS fix in time. Try again with a clearer view of the sky.',
+      'Safeteed could not obtain a precise GPS fix in time. Try again with a clearer view of the sky.',
     );
   }
 
@@ -114,7 +114,7 @@ async function getAccuratePosition() {
       lastError = new Error(
         `GPS accuracy is about ${Math.round(
           position.accuracy,
-        )} m. Sweeper requires ${MAX_SWEEP_ACCURACY_METERS} m accuracy or better before continuing.`,
+        )} m. Safeteed requires ${MAX_SWEEP_ACCURACY_METERS} m accuracy or better before continuing.`,
       );
     } catch (error) {
       lastError = error;
@@ -146,7 +146,7 @@ export async function detectLocation(): Promise<LocationInfo> {
 
   if (!granted) {
     throw new Error(
-      'Location permission was not granted. Sweeper cannot start a property sweep without GPS.',
+      'Location permission was not granted. Safeteed cannot start a property sweep without GPS.',
     );
   }
 

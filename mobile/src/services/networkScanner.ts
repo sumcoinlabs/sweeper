@@ -255,7 +255,7 @@ function buildNetworkAssessment(
       evidenceLevel: 'strong',
       userTitle: 'Possible camera or security device',
       userSummary:
-        'This device returned a network fingerprint associated with camera or security equipment. Sweeper still needs physical or additional evidence before treating it as a possible hidden-camera threat.',
+        'This device returned a network fingerprint associated with camera or security equipment. Safeteed still needs physical or additional evidence before treating it as a possible hidden-camera threat.',
       backendReview: true,
       networkOnlyThreatEligible: false,
       evidenceCodes,
@@ -315,7 +315,7 @@ function buildNetworkAssessment(
       evidenceLevel: 'none',
       userTitle: 'Other network device',
       userSummary:
-        'Sweeper found this device on the local network but did not find camera-specific evidence.',
+        'Safeteed found this device on the local network but did not find camera-specific evidence.',
       backendReview: false,
       networkOnlyThreatEligible: false,
       evidenceCodes: ['NETWORK_DEVICE_ONLY'],
@@ -327,7 +327,7 @@ function buildNetworkAssessment(
     evidenceLevel: 'none',
     userTitle: 'Unknown network service',
     userSummary:
-      'Sweeper found a network service but did not find camera-specific evidence.',
+      'Safeteed found a network service but did not find camera-specific evidence.',
     backendReview: false,
     networkOnlyThreatEligible: false,
     evidenceCodes: [],
@@ -552,7 +552,7 @@ export async function scanLocalNetwork(
 
   if (!ip || !isPrivateIpv4(ip)) {
     throw new Error(
-      `Sweeper only scans the current private LAN. Current IPv4: ${
+      `Safeteed only scans the current private LAN. Current IPv4: ${
         ip || 'unavailable'
       }`,
     );
