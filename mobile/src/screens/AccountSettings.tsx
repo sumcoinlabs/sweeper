@@ -1,9 +1,11 @@
 import React from 'react';
 import {Alert, Pressable, ScrollView, Share, StyleSheet, Text, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import { Card, Body, PrimaryButton, SecondaryButton, Screen, Title, Subtitle, palette } from '../components/ui';
 import { clearLocalDeviceData, buildLocalDataExport } from '../services/localData';
 
 export function AccountSettings({ onBack }: { onBack: () => void }) {
+  const insets = useSafeAreaInsets();
   const handleExport = async () => {
     try {
       const json = await buildLocalDataExport();
@@ -55,7 +57,7 @@ export function AccountSettings({ onBack }: { onBack: () => void }) {
 
   return (
     <Screen>
-      <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={styles.container} contentContainerStyle={[styles.scrollContent, { paddingBottom: 16 + insets.bottom }]}>
         <View style={styles.topBar}>
           <Pressable
             onPress={onBack}
@@ -111,6 +113,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: palette.bg,
+    paddingHorizontal: 16,
   },
   topBar: {
     flexDirection: 'row',
@@ -154,7 +157,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    gap: 16,
+    gap: 20,
   },
   backRow: {
     marginTop: 16,
