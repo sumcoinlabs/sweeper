@@ -14,6 +14,7 @@ import {FirstRunTutorial} from './src/components/FirstRunTutorial';
 import {SweepModeSwitcher} from './src/components/SweepModeSwitcher';
 import {ConsentGate, useConsent} from './src/components/ConsentGate';
 import {getStableDeviceId} from './src/auth/deviceId';
+import {AccountSettings} from './src/screens/AccountSettings';
 import {
   isGuidedStep,
   quickCameraDoneTarget,
@@ -46,6 +47,7 @@ export default function App() {
   const [sweepMode, setSweepMode] = useState<SweepMode>('guided');
   const [guidedResumeStep, setGuidedResumeStep] = useState<GuidedStep>('location');
   const [tutorialReplayKey, setTutorialReplayKey] = useState(0);
+  const [showSettings, setShowSettings] = useState(false);
   const stableDeviceIdRef = useRef<string>('');
   const {confirmed16Plus, setConfirmed16Plus} = useConsent();
 
@@ -108,19 +110,22 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
-      {step === 'home' && (
+      {step === 'home' && showSettings ? (
+        <AccountSettings onBack={() => setShowSettings(false)} />
+      ) : step === 'home' ? (
         <View style={styles.homeWrap}>
           <View style={styles.homeScreen}>
             <HomeScreen
               onStart={startSweep}
               onReplayTutorial={() => setTutorialReplayKey(key => key + 1)}
+              onOpenSettings={() => setShowSettings(true)}
             />
           </View>
           <View style={styles.consentWrap}>
             <ConsentGate confirmed16Plus={confirmed16Plus} onChange={setConfirmed16Plus} />
           </View>
         </View>
-      )}
+      ) : null}
       {step === 'location' && (
         <LocationScreen
           initial={session.location}
