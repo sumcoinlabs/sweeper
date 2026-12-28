@@ -5,7 +5,6 @@ on:
   push:
     branches: [main]
     paths:
-      - ".github/workflows/android-release.yml"
       - "mobile/**"
 
 permissions:
@@ -88,3 +87,36 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Safeteed Android preview ${short}" \
             --notes "Android APK built by GitHub Actions from commit ${GITHUB_SHA} after TypeScript and Jest passed. Signed with the project's debug keystore, same as earlier preview builds."
+
+      - name: Deprecate prior preview APK releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          short=$(echo "${GITHUB_SHA}" | cut -c1-7)
+          new_tag="safeteed-android-${short}"
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" | python3 - "$GITHUB_REPOSITORY" "$new_tag" << 'DEP'
+          import json, subprocess, sys
+          repo, new_tag = sys.argv[1], sys.argv[2]
+          releases = json.load(sys.stdin)
+          for rel in releases:
+              tag = rel.get("tag_name") or ""
+              if not tag.startswith("safeteed-android-") or tag == new_tag:
+                  continue
+              title = rel.get("name") or tag
+              body = rel.get("body") or ""
+              changed = False
+              if not title.startswith("[SUPERSEDED]"):
+                  title = f"[SUPERSEDED] {title}"
+                  changed = True
+              notice = f"> **Deprecated / Superseded:** Replaced by [{new_tag}](https://github.com/{repo}/releases/tag/{new_tag}).\n\n"
+              if "Deprecated / Superseded" not in body:
+                  body = notice + body
+                  changed = True
+              if changed or not rel.get("prerelease"):
+                  subprocess.run(
+                      ["gh", "release", "edit", tag, "--repo", repo, "--title", title, "--notes", body, "--prerelease"],
+                      check=True,
+                  )
+                  print(f"Marked {tag} as superseded by {new_tag}")
+          DEP
