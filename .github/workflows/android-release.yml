@@ -95,10 +95,16 @@ jobs:
           set -euo pipefail
           short=$(echo "${GITHUB_SHA}" | cut -c1-7)
           new_tag="safeteed-android-${short}"
-          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" | python3 - "$GITHUB_REPOSITORY" "$new_tag" << 'DEP'
+          # Save the release list to a temp file first. Passing the script with
+          # python3 - <<'DEP' makes the heredoc replace piped stdin, so
+          # json.load(sys.stdin) hit EOF (JSONDecodeError) after the APK was published.
+          releases_file=$(mktemp)
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" > "$releases_file"
+          python3 - "$GITHUB_REPOSITORY" "$new_tag" "$releases_file" << 'DEP'
           import json, subprocess, sys
-          repo, new_tag = sys.argv[1], sys.argv[2]
-          releases = json.load(sys.stdin)
+          repo, new_tag, releases_file = sys.argv[1], sys.argv[2], sys.argv[3]
+          with open(releases_file) as fh:
+              releases = json.load(fh)
           for rel in releases:
               tag = rel.get("tag_name") or ""
               if not tag.startswith("safeteed-android-") or tag == new_tag:
@@ -120,3 +126,4 @@ jobs:
                   )
                   print(f"Marked {tag} as superseded by {new_tag}")
           DEP
+          rm -f "$releases_file"
