@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import {StatusBar} from 'react-native';
+import React, {useState, useEffect, useRef} from 'react';
+import {StatusBar, StyleSheet, View} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {HomeScreen} from './src/screens/HomeScreen';
 import {LocationScreen} from './src/screens/LocationScreen';
@@ -10,9 +10,10 @@ import {CameraAssistScreen} from './src/screens/CameraAssistScreen';
 import {SummaryScreen} from './src/screens/SummaryScreen';
 import type {SweepSession, SweepStep} from './src/types';
 import {DEFAULT_CHECKLIST} from './src/utils/checklist';
-import {createAnonymousId} from './src/utils/id';
 import {FirstRunTutorial} from './src/components/FirstRunTutorial';
 import {SweepModeSwitcher} from './src/components/SweepModeSwitcher';
+import {ConsentGate, useConsent} from './src/components/ConsentGate';
+import {getStableDeviceId} from './src/auth/deviceId';
 import {
   isGuidedStep,
   quickCameraDoneTarget,
@@ -21,9 +22,9 @@ import {
   type SweepMode,
 } from './src/services/sweepFlow';
 
-function emptySession(): SweepSession {
+function emptySession(stableId: string): SweepSession {
   return {
-    anonymousId: createAnonymousId(),
+    anonymousId: stableId,
     location: null,
     networkDevices: [],
     bleDevices: [],
@@ -33,17 +34,30 @@ function emptySession(): SweepSession {
   };
 }
 
+function defaultEmptySession(): SweepSession {
+  return emptySession('');
+}
+
 export default function App() {
   const [step, setStep] = useState<SweepStep>('home');
-  const [session, setSession] = useState<SweepSession>(emptySession);
+  const [session, setSession] = useState<SweepSession>(defaultEmptySession);
   const [cameraReturnStep, setCameraReturnStep] = useState<SweepStep>('checklist');
   // Guided Room Sweep vs Quick Camera Check, switched inside the active sweep.
   const [sweepMode, setSweepMode] = useState<SweepMode>('guided');
   const [guidedResumeStep, setGuidedResumeStep] = useState<GuidedStep>('location');
   const [tutorialReplayKey, setTutorialReplayKey] = useState(0);
+  const stableDeviceIdRef = useRef<string>('');
+  const {confirmed16Plus, setConfirmed16Plus} = useConsent();
+
+  useEffect(() => {
+    getStableDeviceId().then(id => {
+      stableDeviceIdRef.current = id;
+      setSession(current => ({...current, anonymousId: id}));
+    });
+  }, []);
 
   const restart = () => {
-    setSession(emptySession());
+    setSession(emptySession(stableDeviceIdRef.current));
     setSweepMode('guided');
     setGuidedResumeStep('location');
     setCameraReturnStep('checklist');
@@ -95,10 +109,17 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
       {step === 'home' && (
-        <HomeScreen
-          onStart={startSweep}
-          onReplayTutorial={() => setTutorialReplayKey(key => key + 1)}
-        />
+        <View style={styles.homeWrap}>
+          <View style={styles.homeScreen}>
+            <HomeScreen
+              onStart={startSweep}
+              onReplayTutorial={() => setTutorialReplayKey(key => key + 1)}
+            />
+          </View>
+          <View style={styles.consentWrap}>
+            <ConsentGate confirmed16Plus={confirmed16Plus} onChange={setConfirmed16Plus} />
+          </View>
+        </View>
       )}
       {step === 'location' && (
         <LocationScreen
@@ -167,6 +188,7 @@ export default function App() {
           onNotes={notes => setSession(current => ({...current, notes}))}
           onBack={() => goGuided('checklist')}
           onRestart={restart}
+          canSubmitReports={confirmed16Plus}
         />
       )}
       <FirstRunTutorial replayKey={tutorialReplayKey} />
@@ -174,3 +196,8 @@ export default function App() {
   );
 }
 
+const styles = StyleSheet.create({
+  homeWrap: {flex: 1},
+  homeScreen: {flex: 1},
+  consentWrap: {paddingHorizontal: 16, paddingBottom: 8},
+});

@@ -22,6 +22,7 @@ export function SummaryScreen({
   onBack,
   onRestart,
   modeSwitcher,
+  canSubmitReports = true,
 }: {
   session: SweepSession;
   onNotes: (notes: string) => void;
@@ -29,6 +30,7 @@ export function SummaryScreen({
   onRestart: () => void;
   /** Guided / Quick mode switcher rendered above the step content. */
   modeSwitcher?: ReactNode;
+  canSubmitReports?: boolean;
 }) {
   const risk = useMemo(() => calculateRisk(session), [session]);
   const [notes, setNotes] = useState(session.notes);
@@ -62,6 +64,10 @@ export function SummaryScreen({
     : '';
 
   const submit = async () => {
+    if (!canSubmitReports) {
+      setStatus('Check "I am 16 or older" on the home screen to submit reports.');
+      return;
+    }
     setSubmitting(true);
     setStatus('');
 
@@ -175,11 +181,17 @@ export function SummaryScreen({
 
         {status ? <Text style={styles.status}>{status}</Text> : null}
 
+        {!canSubmitReports && (
+          <Text style={styles.status}>
+            Check "I am 16 or older" on the home screen to submit reports.
+          </Text>
+        )}
+
         <PrimaryButton
           title="SUBMIT SWEEP"
           onPress={submit}
           loading={submitting}
-          disabled={!session.location}
+          disabled={!session.location || !canSubmitReports}
         />
         <SecondaryButton title="Back to physical check" onPress={onBack} />
         <SecondaryButton title="Start a new sweep" onPress={onRestart} />
