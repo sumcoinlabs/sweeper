@@ -1383,7 +1383,7 @@ export function CameraAssistScreen({
           Camera Scanner
         </Text>
         <Text style={styles.permissionBody}>
-          Sweeper analyzes the live camera feed on this
+          Safeteed analyzes the live camera feed on this
           iPhone. Frames stay on-device and are not saved
           unless you capture a photo.
         </Text>
@@ -1474,7 +1474,7 @@ export function CameraAssistScreen({
           ? 'Optical return briefly lost. Stable-lock memory is holding the last target while the camera remains visually steady; re-aim at that exact point to confirm.'
           : 'Strong persistent lens-like return LOCKED at the red target. Inspect that exact point and change angle slightly to confirm.'
         : state.held
-          ? 'Possible return briefly lost. Sweeper is holding the last position momentarily so you can confirm the same point.'
+          ? 'Possible return briefly lost. Safeteed is holding the last position momentarily so you can confirm the same point.'
           : 'Possible lens-like return at the orange target. Keep it centered while you change your angle slowly.'
       : state.strong
         ? state.held
