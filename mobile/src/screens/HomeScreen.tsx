@@ -37,14 +37,12 @@ export function HomeScreen({
         <View style={styles.hero}>
           <Title>Check a room for signs of hidden surveillance.</Title>
           <Text style={styles.bodyText}>
-            One tap starts a guided sweep: Wi-Fi, Bluetooth, camera lens and
-            IR, then a quick physical check. You can switch to a quick camera
-            check anytime during the sweep.
+            Guided sweep: Wi-Fi, Bluetooth, lens and IR, then a physical check.
           </Text>
         </View>
 
         <View style={styles.cta}>
-          <PrimaryButton title={HOME_START_LABEL} onPress={onStart} />
+          <PrimaryButton hero title={HOME_START_LABEL} onPress={onStart} />
         </View>
 
         <View style={styles.secondary}>
@@ -67,9 +65,7 @@ export function HomeScreen({
             </Pressable>
           )}
           <Text style={styles.disclaimer}>
-            No phone-only detector can guarantee a room is camera-free. Safeteed
-            highlights evidence worth inspecting instead of making automatic
-            accusations.
+            No phone can guarantee a room is camera-free.
           </Text>
         </View>
       </ScrollView>
@@ -87,7 +83,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 28,
+    marginBottom: 20,
   },
   brand: {
     color: palette.accent,
@@ -98,15 +94,16 @@ const styles = StyleSheet.create({
   hero: {
     marginBottom: 8,
   },
+
   cta: {
     marginTop: 10,
-    marginBottom: 32,
+    marginBottom: 16,
   },
   secondary: {
-    marginTop: 28,
-    paddingTop: 8,
+    marginTop: 12,
+    paddingTop: 0,
     alignItems: 'center',
-    gap: 14,
+    gap: 2,
   },
   link: {
     alignSelf: 'stretch',
@@ -114,27 +111,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 10,
     paddingHorizontal: 18,
-    minHeight: 48,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    minHeight: 44,
   },
   settingsLink: {
     marginTop: 0,
   },
   linkText: {
-    color: palette.text,
-    fontSize: 15,
-    fontWeight: '700',
+    color: palette.accent,
+    fontSize: 16,
+    fontWeight: '600',
   },
   bodyText: {
     color: 'rgba(255, 255, 255, 0.78)',
+    fontSize: 16,
+    lineHeight: 22,
   },
   disclaimer: {
     color: palette.muted,
     fontSize: 13,
-    lineHeight: 19,
     textAlign: 'center',
     paddingHorizontal: 14,
   },
