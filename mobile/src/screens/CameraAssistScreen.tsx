@@ -17,6 +17,7 @@ import {
   Vibration,
   View,
   useWindowDimensions,
+  Platform,
 } from 'react-native';
 import Sound from 'react-native-sound';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -1384,7 +1385,7 @@ export function CameraAssistScreen({
         </Text>
         <Text style={styles.permissionBody}>
           Safeteed analyzes the live camera feed on this
-          iPhone. Frames stay on-device and are not saved
+          {Platform.OS === 'ios' ? 'iPhone' : 'phone'}. Frames stay on-device and are not saved
           unless you capture a photo.
         </Text>
 
@@ -1889,11 +1890,13 @@ export function CameraAssistScreen({
           {mode === 'lens' ? (
             <Pressable
               onPress={() => setTorchOn(value => !value)}
+              accessibilityRole="button"
               style={[
                 styles.toolButton,
+                styles.toolButtonWide,
                 torchOn && styles.toolButtonOn,
               ]}>
-              <Text style={styles.toolText}>
+              <Text style={styles.toolText} numberOfLines={1}>
                 {torchOn
                   ? 'SCAN LIGHT ON'
                   : 'TURN ON SCAN LIGHT'}
@@ -1906,8 +1909,9 @@ export function CameraAssistScreen({
                   value === 'back' ? 'front' : 'back',
                 )
               }
-              style={styles.toolButton}>
-              <Text style={styles.toolText}>
+              accessibilityRole="button"
+              style={[styles.toolButton, styles.toolButtonWide]}>
+              <Text style={styles.toolText} numberOfLines={1}>
                 USE {position === 'back' ? 'FRONT' : 'REAR'} CAMERA
               </Text>
             </Pressable>
@@ -1993,8 +1997,13 @@ export function CameraAssistScreen({
             }).label
           }
         </Text>
-        {mode === 'lens' && !torchOn ? (
-          <Text style={styles.message}>
+        {mode === 'lens' ? (
+          // Always reserve this line so the scan-light toggle stays at a fixed
+          // vertical position when the helper text is hidden after toggling on.
+          <Text
+            style={[styles.message, torchOn && styles.messageReserved]}
+            accessibilityElementsHidden={torchOn}
+            importantForAccessibility={torchOn ? 'no-hide-descendants' : 'auto'}>
             Turn on the scan light for Lens Glint. {LENS_GUIDANCE}
           </Text>
         ) : null}
@@ -2411,13 +2420,14 @@ const styles = StyleSheet.create({
   },
   toolRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     marginTop: 8,
   },
   toolButton: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#405166',
@@ -2430,13 +2440,25 @@ const styles = StyleSheet.create({
     borderColor: '#55d6be',
     backgroundColor: '#11372f',
   },
+  toolButtonWide: {
+    flexBasis: '100%',
+    width: '100%',
+    flexGrow: 0,
+    flexShrink: 0,
+    minHeight: 44,
+    paddingVertical: 8,
+  },
+  messageReserved: {
+    opacity: 0,
+  },
   toolText: {
     color: '#f2f6fa',
     fontSize: 11,
     fontWeight: '900',
   },
   soundButton: {
-    minHeight: 40,
+    flexGrow: 1,
+    minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#4a5667',
@@ -2455,7 +2477,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   cameraBadge: {
-    minHeight: 40,
+    minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#3d4d61',
