@@ -1,3 +1,13 @@
+jest.mock('react-native-file-access', () => ({
+  Dirs: {DocumentDir: '/mock/DocumentDir'},
+  FileSystem: {
+    exists: jest.fn(async () => false),
+    readFile: jest.fn(async () => ''),
+    writeFile: jest.fn(async () => undefined),
+    unlink: jest.fn(async () => undefined),
+  },
+}));
+
 import {createUuidV4, getStableDeviceId, isStableDeviceId, resetStableDeviceIdCacheForTests, clearStableDeviceId, DEVICE_ID_FILE} from '../src/auth/deviceId';
 import {loadConsent, saveConsent, CONSENT_LABEL} from '../src/components/ConsentGate';
 import {FileSystem} from 'react-native-file-access';

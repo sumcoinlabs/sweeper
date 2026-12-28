@@ -19,7 +19,7 @@ function generateRandomUUID(): string {
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0,8)}-${hex.slice(8,12)}-4${hex.slice(13)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export function createUuidV4(): string {
@@ -49,13 +49,13 @@ export async function getStableDeviceId(): Promise<string> {
           return stored;
         }
       }
-    } catch (_e) {
+    } catch {
       // File access failed, fall through to generate new ID
     }
     const newId = createUuidV4();
     try {
       await FileSystem.writeFile(DEVICE_ID_FILE, newId, 'utf8');
-    } catch (_e) {
+    } catch {
       // Write failed, still return the ID
     }
     cachedDeviceId = newId;

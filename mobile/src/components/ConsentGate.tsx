@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, StyleSheet, Text, View, Linking} from 'react-native';
-import {Body, palette} from './ui';
+import {palette} from './ui';
 import {Dirs, FileSystem} from 'react-native-file-access';
 
 export const CONSENT_LABEL = 'I am 16 or older';
@@ -19,8 +19,8 @@ export async function loadConsent(): Promise<boolean> {
     }
     const raw = await FileSystem.readFile(CONSENT_FILE, 'utf8');
     const data: ConsentData = JSON.parse(raw);
-    return data.confirmed16Plus;
-  } catch (_e) {
+    return typeof data?.confirmed16Plus === 'boolean' ? data.confirmed16Plus : true;
+  } catch {
     return true;
   }
 }
@@ -28,7 +28,7 @@ export async function loadConsent(): Promise<boolean> {
 export async function saveConsent(value: boolean): Promise<void> {
   try {
     await FileSystem.writeFile(CONSENT_FILE, JSON.stringify({confirmed16Plus: value}), 'utf8');
-  } catch (_e) {
+  } catch {
     // Ignore write errors
   }
 }
@@ -69,7 +69,7 @@ export function ConsentGate({
       >
         <View style={styles.checkboxContainer}>
           {confirmed16Plus ? (
-            <Text style={styles.checkmark}>\u2713</Text>
+            <Text style={styles.checkmark}>✓</Text>
           ) : (
             <View style={styles.emptyCheckbox} />
           )}

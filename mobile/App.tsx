@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {StatusBar} from 'react-native';
+import {StatusBar, StyleSheet, View} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {HomeScreen} from './src/screens/HomeScreen';
 import {LocationScreen} from './src/screens/LocationScreen';
@@ -10,7 +10,6 @@ import {CameraAssistScreen} from './src/screens/CameraAssistScreen';
 import {SummaryScreen} from './src/screens/SummaryScreen';
 import type {SweepSession, SweepStep} from './src/types';
 import {DEFAULT_CHECKLIST} from './src/utils/checklist';
-import {createAnonymousId} from './src/utils/id';
 import {FirstRunTutorial} from './src/components/FirstRunTutorial';
 import {SweepModeSwitcher} from './src/components/SweepModeSwitcher';
 import {ConsentGate, useConsent} from './src/components/ConsentGate';
@@ -110,13 +109,17 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
       {step === 'home' && (
-        <>
-          <HomeScreen
-            onStart={startSweep}
-            onReplayTutorial={() => setTutorialReplayKey(key => key + 1)}
-          />
-          <ConsentGate confirmed16Plus={confirmed16Plus} onChange={setConfirmed16Plus} />
-        </>
+        <View style={styles.homeWrap}>
+          <View style={styles.homeScreen}>
+            <HomeScreen
+              onStart={startSweep}
+              onReplayTutorial={() => setTutorialReplayKey(key => key + 1)}
+            />
+          </View>
+          <View style={styles.consentWrap}>
+            <ConsentGate confirmed16Plus={confirmed16Plus} onChange={setConfirmed16Plus} />
+          </View>
+        </View>
       )}
       {step === 'location' && (
         <LocationScreen
@@ -193,3 +196,8 @@ export default function App() {
   );
 }
 
+const styles = StyleSheet.create({
+  homeWrap: {flex: 1},
+  homeScreen: {flex: 1},
+  consentWrap: {paddingHorizontal: 16, paddingBottom: 8},
+});
