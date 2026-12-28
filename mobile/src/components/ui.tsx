@@ -15,7 +15,7 @@ export const palette = {
   panel: '#131b24',
   panel2: '#192430',
   text: '#f5f7fa',
-  muted: '#98a6b5',
+  muted: '#c3d0dc',
   accent: '#55d6be',
   warning: '#f4b860',
   danger: '#ff6b6b',
