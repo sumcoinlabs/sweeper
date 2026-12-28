@@ -15,6 +15,7 @@
 //   The existing Bonjour (NSNetServiceBrowser) pass keeps working regardless.
 // - Android: react-native-udp holds a Wi-Fi multicast lock for multicast sockets.
 
+import {Platform} from 'react-native';
 import {
   MDNS_MULTICAST_ADDRESS,
   MDNS_PORT,
@@ -89,7 +90,9 @@ export const MDNS_MULTICAST_CONFIG = {
 const NOTES: Record<MdnsMulticastStatus, string> = {
   received: 'Multicast DNS-SD discovery ran and received device announcements.',
   no_responses:
-    'Multicast DNS-SD discovery ran but heard no announcements. On iPhone this can happen when multicast is unavailable; Bonjour browsing results are still shown. No response is not an all-clear.',
+    Platform.OS === 'ios'
+      ? 'Multicast DNS-SD discovery ran but heard no announcements. On iPhone this can happen when multicast is unavailable; Bonjour browsing results are still shown. No response is not an all-clear.'
+      : 'Multicast DNS-SD discovery ran but heard no announcements. On this phone this can happen when multicast traffic is filtered by the network or device; Bonjour browsing results are still shown. No response is not an all-clear.',
   unavailable:
     'Multicast DNS-SD listening was unavailable on this device or build (for example without the iOS multicast entitlement or Local Network permission). Bonjour browsing results are still shown.',
   not_run: 'Multicast DNS-SD discovery has not run yet.',

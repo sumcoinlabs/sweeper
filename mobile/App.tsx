@@ -202,7 +202,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  homeWrap: {flex: 1},
+  homeWrap: {flex: 1, backgroundColor: '#0b1016'},
   homeScreen: {flex: 1},
-  consentWrap: {paddingHorizontal: 16, paddingBottom: 8},
+  consentWrap: {paddingHorizontal: 16, paddingBottom: 8, backgroundColor: '#0b1016'},
 });

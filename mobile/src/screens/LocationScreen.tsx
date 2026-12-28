@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
   Body,
   Card,
@@ -91,8 +91,9 @@ export function LocationScreen({
           <Card style={styles.statusCard}>
             <Subtitle>Acquiring precise GPS…</Subtitle>
             <Body>
-              If iOS asks for location access, choose Allow While Using App and
-              leave Precise Location on. Safeteed waits for that choice before
+              {Platform.OS === 'ios'
+                ? 'If iOS asks for location access, choose Allow While Using App and leave Precise Location on.'
+                : 'If Android asks for location access, choose While using the app and allow precise location.'} Safeteed waits for that choice before
               starting the GPS timeout.
             </Body>
           </Card>

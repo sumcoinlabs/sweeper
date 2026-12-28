@@ -3,6 +3,7 @@
 // These only reject shapes that look like wide glare or broad ambient light.
 // They do not prove a highlighted point is a camera.
 
+import {Platform} from 'react-native';
 import type {OpticalCandidate, OpticalMode} from './lensCv';
 
 export type OpticalSensitivity = 'low' | 'normal' | 'high';
@@ -89,4 +90,6 @@ export const LENS_GUIDANCE =
   'Hold 1–2 ft away, slowly sweep side to side. Look for a small white dot that stays on the same spot as you change angle.';
 
 export const IR_GUIDANCE =
-  'Turn off or dim the room lights. Look for small purple or white points. Many iPhone rear cameras filter infrared strongly, so try the front camera too.';
+  Platform.OS === 'ios'
+    ? 'Turn off or dim the room lights. Look for small purple or white points. Many iPhone rear cameras filter infrared strongly, so try the front camera too.'
+    : 'Turn off or dim the room lights. Look for small purple or white points. Many phone rear cameras filter infrared strongly, so try the front camera too.';
