@@ -10,6 +10,7 @@
 //   (OUI) matching is not claimed. Vendor hints come only from names,
 //   banners and service advertisements the device actually sent.
 
+import {Platform} from 'react-native';
 import type {NetworkDevice} from '../types';
 
 export type NetworkConfidenceTier =
@@ -129,7 +130,9 @@ export function matchCameraVendor(text: string): VendorSignature | null {
 
 const LIMITATIONS = [
   'Wi-Fi only sees devices on the same local network. A camera on a guest network, a hidden SSID, cellular, or recording only to an SD card will not appear here.',
-  'iPhone apps cannot read other devices\' hardware addresses, so Safeteed identifies vendors only from names and banners a device sends.',
+  Platform.OS === 'ios'
+    ? 'iPhone apps cannot read other devices\' hardware addresses, so Safeteed identifies vendors only from names and banners a device sends.'
+    : 'Apps on this phone cannot reliably read other devices\' hardware addresses, so Safeteed identifies vendors only from names and banners a device sends.',
 ];
 
 /**
@@ -257,6 +260,9 @@ export function classifyNetworkConfidence(device: NetworkDevice): NetworkConfide
 export function explainNetworkScanFailure(message: string): string {
   const lower = (message || '').toLowerCase();
   if (lower.includes('local network')) {
+    if (Platform.OS !== 'ios') {
+      return 'Safeteed could not use the local network. Check that Wi-Fi is on and that Safeteed has permission to find nearby devices, then try again. A blank result is not an all-clear.';
+    }
     return 'Safeteed could not use the local network. On iPhone, open Settings > Privacy & Security > Local Network and turn on Safeteed, then try again. Without that permission, Wi-Fi discovery cannot see other devices, and a blank result is not an all-clear.';
   }
   if (lower.includes('private lan') || lower.includes('ipv4')) {
