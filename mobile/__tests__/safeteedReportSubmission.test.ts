@@ -187,7 +187,7 @@ describe('payload mapping', () => {
         notes: 'Clock looked odd',
       }),
     )!;
-    expect(notes).toContain('Sweeper app sweep.');
+    expect(notes).toContain('Safeteed app sweep.');
     expect(notes).toContain('LAN hosts 1, Bluetooth devices 1');
     expect(notes).toContain('Area: Boise, ID, United States.');
     expect(notes).toContain('Notes: Clock looked odd');

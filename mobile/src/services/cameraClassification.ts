@@ -129,7 +129,7 @@ export function matchCameraVendor(text: string): VendorSignature | null {
 
 const LIMITATIONS = [
   'Wi-Fi only sees devices on the same local network. A camera on a guest network, a hidden SSID, cellular, or recording only to an SD card will not appear here.',
-  'iPhone apps cannot read other devices\' hardware addresses, so Sweeper identifies vendors only from names and banners a device sends.',
+  'iPhone apps cannot read other devices\' hardware addresses, so Safeteed identifies vendors only from names and banners a device sends.',
 ];
 
 /**
@@ -257,10 +257,10 @@ export function classifyNetworkConfidence(device: NetworkDevice): NetworkConfide
 export function explainNetworkScanFailure(message: string): string {
   const lower = (message || '').toLowerCase();
   if (lower.includes('local network')) {
-    return 'Sweeper could not use the local network. On iPhone, open Settings > Privacy & Security > Local Network and turn on Sweeper, then try again. Without that permission, Wi-Fi discovery cannot see other devices, and a blank result is not an all-clear.';
+    return 'Safeteed could not use the local network. On iPhone, open Settings > Privacy & Security > Local Network and turn on Safeteed, then try again. Without that permission, Wi-Fi discovery cannot see other devices, and a blank result is not an all-clear.';
   }
   if (lower.includes('private lan') || lower.includes('ipv4')) {
-    return 'Sweeper is not on a normal home Wi-Fi network right now. Connect to the room\'s Wi-Fi and try again. Cameras on a separate guest network or hidden network will not show up.';
+    return 'Safeteed is not on a normal home Wi-Fi network right now. Connect to the room\'s Wi-Fi and try again. Cameras on a separate guest network or hidden network will not show up.';
   }
   return message;
 }
