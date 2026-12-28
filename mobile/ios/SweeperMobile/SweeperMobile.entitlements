@@ -2,7 +2,37 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>com.apple.developer.networking.multicast</key>
-	<true/>
+	<!--
+	  TODO(APPLE-MULTICAST-ENTITLEMENT): TEMPORARILY DISABLED on Dec 28, 2026.
+
+	  The Apple Multicast Networking entitlement below was removed from this file
+	  so Safeteed can be signed and installed on a physical iPhone before Apple
+	  approves the entitlement for Apple Developer Team E997XZYPNS. Until the
+	  provisioning profile includes it, a device build that requests
+	  com.apple.developer.networking.multicast fails code signing.
+
+	  What this affects: on a physical iPhone, iOS may not deliver multicast UDP
+	  packets, so the mDNS / DNS-SD multicast pass (src/services/mdnsMulticastScanner.ts)
+	  and SSDP may report "unavailable" or "no_responses". The runtime code is
+	  unchanged and already degrades gracefully: the app does not crash, and
+	  Bonjour browsing (NSNetServiceBrowser, which does not need this entitlement)
+	  still discovers the same service types, though without TXT records.
+	  HomeKit "ci=" confirmation depends on multicast TXT records, so it may be
+	  unavailable while this is disabled. Android is unaffected.
+
+	  TO RE-ENABLE once Apple approves the Multicast Networking entitlement for
+	  Team E997XZYPNS and the App ID / provisioning profile includes it:
+	    1. Delete this comment block.
+	    2. Put back exactly these two lines inside <dict>:
+	         <key>com.apple.developer.networking.multicast</key>
+	         <true/>
+	    3. Regenerate / refresh the provisioning profile so it carries the entitlement.
+	    4. Build for the physical iPhone and confirm signing succeeds and the
+	       multicast pass reports responses again.
+	    5. Update mobile/APPLE_MULTICAST_ENTITLEMENT_TODO.md and
+	       mobile/MDNS_MULTICAST.md to say the entitlement is restored.
+	  Search the repo for TODO(APPLE-MULTICAST-ENTITLEMENT) to find every related note.
+	  Full instructions: mobile/APPLE_MULTICAST_ENTITLEMENT_TODO.md
+	-->
 </dict>
 </plist>

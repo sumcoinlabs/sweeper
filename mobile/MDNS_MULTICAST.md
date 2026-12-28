@@ -43,9 +43,13 @@ protocol work itself.
   legacy entries).
 - Receiving multicast on iOS requires the
   `com.apple.developer.networking.multicast` entitlement, which Apple grants
-  per App ID on request. `SweeperMobile.entitlements` already contains this
-  single key (added earlier in commit 06e4974); this change does not add or
-  alter any entitlement.
+  per App ID on request. `SweeperMobile.entitlements` originally contained this
+  single key (added in commit 06e4974).
+- **TODO(APPLE-MULTICAST-ENTITLEMENT): temporarily disabled on Dec 28, 2026.**
+  The multicast key was removed from `SweeperMobile.entitlements` so physical
+  iPhone builds can be signed before Apple approves the entitlement for Team
+  E997XZYPNS. Restore it once Apple approves; exact steps are in
+  `APPLE_MULTICAST_ENTITLEMENT_TODO.md`.
 - Until Apple approves the entitlement for Team E997XZYPNS and the provisioning
   profile includes it, signing a build that carries the entitlement can fail,
   and without the entitlement iOS may not deliver multicast packets. In that
