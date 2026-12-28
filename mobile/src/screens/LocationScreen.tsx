@@ -61,7 +61,7 @@ export function LocationScreen({
     (location.accuracy ?? Infinity) <= MAX_SWEEP_ACCURACY_METERS &&
     (location.accuracy ?? -1) >= 0;
 
-  const settingsHelpful = !!error && /permission|access is not available|Precise|accuracy/i.test(error);
+  const settingsHelpful = !!error && /permission|access is not available|accuracy/i.test(error);
 
   const capture = async () => {
     setLoading(true);
