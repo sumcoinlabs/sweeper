@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {StatusBar, StyleSheet, View} from 'react-native';
+import {Platform, StatusBar, StyleSheet, View} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {HomeScreen} from './src/screens/HomeScreen';
 import {LocationScreen} from './src/screens/LocationScreen';
@@ -204,5 +204,9 @@ export default function App() {
 const styles = StyleSheet.create({
   homeWrap: {flex: 1, backgroundColor: '#0b1016'},
   homeScreen: {flex: 1},
-  consentWrap: {paddingHorizontal: 16, paddingBottom: 8, backgroundColor: '#0b1016'},
+  consentWrap: {
+    paddingHorizontal: 16,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 8,
+    backgroundColor: '#0b1016',
+  },
 });
