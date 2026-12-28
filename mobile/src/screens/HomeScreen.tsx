@@ -42,7 +42,9 @@ export function HomeScreen({
 
   useEffect(() => {
     let cancelled = false;
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (!cancelled) setReduceMotion(value);
+    });
     const sub = AccessibilityInfo.addEventListener(
       'reduceMotionChanged',
       setReduceMotion,
@@ -141,7 +143,7 @@ export function HomeScreen({
             <PrimaryButton hero title={HOME_START_LABEL} onPress={handleStart} />
             {hintVisible && (
               <View pointerEvents="none" style={styles.fingerHint}>
-                <TapFingerHint active={true} />
+                <TapFingerHint active={!reduceMotion} />
               </View>
             )}
           </Animated.View>

@@ -38,7 +38,9 @@ export function FirstRunTutorial({replayKey = 0}: {replayKey?: number}) {
 
   useEffect(() => {
     let cancelled = false;
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (!cancelled) setReduceMotion(value);
+    });
     const sub = AccessibilityInfo.addEventListener(
       'reduceMotionChanged',
       setReduceMotion,
