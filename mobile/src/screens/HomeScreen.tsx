@@ -36,11 +36,11 @@ export function HomeScreen({
 
         <View style={styles.hero}>
           <Title>Check a room for signs of hidden surveillance.</Title>
-          <Body>
+          <Text style={styles.bodyText}>
             One tap starts a guided sweep: Wi-Fi, Bluetooth, camera lens and
             IR, then a quick physical check. You can switch to a quick camera
             check anytime during the sweep.
-          </Body>
+          </Text>
         </View>
 
         <View style={styles.cta}>
@@ -100,6 +100,7 @@ const styles = StyleSheet.create({
   },
   cta: {
     marginTop: 10,
+    marginBottom: 32,
   },
   secondary: {
     marginTop: 28,
@@ -117,7 +118,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.border,
-    backgroundColor: palette.panel,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   settingsLink: {
     marginTop: 0,
@@ -126,6 +127,9 @@ const styles = StyleSheet.create({
     color: palette.text,
     fontSize: 15,
     fontWeight: '700',
+  },
+  bodyText: {
+    color: 'rgba(255, 255, 255, 0.78)',
   },
   disclaimer: {
     color: palette.muted,
