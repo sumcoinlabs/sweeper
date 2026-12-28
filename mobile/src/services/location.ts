@@ -45,33 +45,6 @@ async function requestLocationPermission(): Promise<boolean> {
   return result === PermissionsAndroid.RESULTS.GRANTED;
 }
 
-function getPosition(): Promise<{
-  lat: number;
-  lng: number;
-  accuracy: number;
-}> {
-  return new Promise((resolve, reject) => {
-    Geolocation.getCurrentPosition(
-      position =>
-        resolve({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-        }),
-      reject,
-      {
-        enableHighAccuracy: true,
-        timeout: 30000,
-        maximumAge: 0,
-      },
-    );
-  });
-}
-
-function wait(ms: number) {
-  return new Promise<void>(resolve => setTimeout(() => resolve(), ms));
-}
-
 function friendlyLocationError(error: unknown): Error {
   const source = error as NativeGeoError;
 
@@ -109,6 +82,7 @@ async function getAccuratePosition(): Promise<{
     } | null = null;
     let lastError: unknown = null;
     let resolved = false;
+    let timerId: ReturnType<typeof setTimeout>;
 
     const watchId = Geolocation.watchPosition(
       position => {
@@ -132,6 +106,13 @@ async function getAccuratePosition(): Promise<{
       },
       error => {
         lastError = error;
+        const err = error as NativeGeoError;
+        if (err?.code === 1 && !resolved) {
+          resolved = true;
+          Geolocation.clearWatch(watchId);
+          clearTimeout(timerId);
+          reject(friendlyLocationError(error));
+        }
       },
       {
         enableHighAccuracy: true,
@@ -141,7 +122,7 @@ async function getAccuratePosition(): Promise<{
       },
     );
 
-    const timerId = setTimeout(() => {
+    timerId = setTimeout(() => {
       if (resolved) return;
       resolved = true;
       Geolocation.clearWatch(watchId);

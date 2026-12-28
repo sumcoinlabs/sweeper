@@ -3,6 +3,7 @@ import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {BrandLogo} from '../components/BrandLogo';
 import {
   Body,
+  PrimaryButton,
   Screen,
   Title,
   palette,
@@ -41,9 +42,7 @@ export function HomeScreen({
         </View>
 
         <View style={styles.cta}>
-          <Pressable onPress={onStart} accessibilityRole="button" accessibilityLabel={HOME_START_LABEL} style={({pressed}) => [styles.startButton, pressed && styles.startPressed]}>
-            <Text style={styles.startButtonText}>{HOME_START_LABEL}</Text>
-          </Pressable>
+          <PrimaryButton hero title={HOME_START_LABEL} onPress={onStart} />
         </View>
 
         <View style={styles.secondary}>
@@ -95,24 +94,7 @@ const styles = StyleSheet.create({
   hero: {
     marginBottom: 8,
   },
-  startButton: {
-    minHeight: 64,
-    backgroundColor: palette.accent,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'stretch',
-    paddingHorizontal: 20,
-  },
-  startButtonText: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: '#07110f',
-    textAlign: 'center',
-  },
-  startPressed: {
-    opacity: 0.85,
-  },
+
   cta: {
     marginTop: 10,
     marginBottom: 16,

@@ -51,11 +51,13 @@ export function PrimaryButton({
   onPress,
   disabled = false,
   loading = false,
+  hero = false,
 }: {
   title: string;
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
+  hero?: boolean;
 }) {
   return (
     <Pressable
@@ -63,10 +65,11 @@ export function PrimaryButton({
       onPress={onPress}
       style={({pressed}) => [
         styles.primaryButton,
+        hero && styles.primaryButtonHero,
         (disabled || loading) && styles.disabled,
         pressed && styles.pressed,
       ]}>
-      {loading ? <ActivityIndicator color="#08110f" /> : <Text style={styles.primaryButtonText}>{title}</Text>}
+      {loading ? <ActivityIndicator color="#08110f" /> : <Text style={[styles.primaryButtonText, hero && styles.primaryButtonTextHero]}>{title}</Text>}
     </Pressable>
   );
 }
@@ -120,6 +123,15 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   primaryButtonText: {fontSize: 16, fontWeight: '800', color: '#07110f'},
+  primaryButtonHero: {
+    minHeight: 64,
+    borderRadius: 18,
+    alignSelf: 'stretch',
+  },
+  primaryButtonTextHero: {
+    fontSize: 19,
+    fontWeight: '800',
+  },
   secondaryButton: {
     minHeight: 52,
     borderRadius: 16,
