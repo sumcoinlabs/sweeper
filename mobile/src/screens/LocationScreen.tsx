@@ -81,7 +81,7 @@ export function LocationScreen({
         <View>
           <Title>Confirm your location</Title>
           <Body>
-            Sweeper requires a fresh, precise GPS fix before a property sweep
+            Safeteed requires a fresh, precise GPS fix before a property sweep
             can continue. No manual address can substitute for the phone's
             location.
           </Body>
@@ -92,7 +92,7 @@ export function LocationScreen({
             <Subtitle>Acquiring precise GPS…</Subtitle>
             <Body>
               If iOS asks for location access, choose Allow While Using App and
-              leave Precise Location on. Sweeper waits for that choice before
+              leave Precise Location on. Safeteed waits for that choice before
               starting the GPS timeout.
             </Body>
           </Card>

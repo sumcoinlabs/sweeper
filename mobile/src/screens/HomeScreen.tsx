@@ -29,7 +29,7 @@ export function HomeScreen({
         showsVerticalScrollIndicator={false}>
         <View style={styles.brandRow}>
           <BrandLogo size={44} />
-          <Text style={styles.brand}>SWEEPER</Text>
+          <Text style={styles.brand}>SAFETEED</Text>
         </View>
 
         <View style={styles.hero}>
@@ -49,13 +49,13 @@ export function HomeScreen({
           <Pressable
             onPress={onReplayTutorial}
             accessibilityRole="button"
-            accessibilityLabel="How Sweeper works"
+            accessibilityLabel="How Safeteed works"
             hitSlop={10}
             style={styles.link}>
-            <Text style={styles.linkText}>How Sweeper works</Text>
+            <Text style={styles.linkText}>How Safeteed works</Text>
           </Pressable>
           <Text style={styles.disclaimer}>
-            No phone-only detector can guarantee a room is camera-free. Sweeper
+            No phone-only detector can guarantee a room is camera-free. Safeteed
             highlights evidence worth inspecting instead of making automatic
             accusations.
           </Text>

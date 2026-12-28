@@ -28,7 +28,7 @@ describe('single-start home screen', () => {
   });
 
   it('keeps tutorial replay as a small secondary link', () => {
-    expect(home).toContain('How Sweeper works');
+    expect(home).toContain('How Safeteed works');
     expect(home).toContain('onReplayTutorial');
     expect(app).toContain('replayKey={tutorialReplayKey}');
   });

@@ -41,7 +41,7 @@ export function BrandLogo({
       <Image
         source={logo}
         resizeMode="contain"
-        accessibilityLabel="Sweeper logo"
+        accessibilityLabel="Safeteed logo"
         style={[
           styles.image,
           {

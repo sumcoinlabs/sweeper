@@ -74,9 +74,9 @@ export async function markFirstRunTutorialSeen(): Promise<void> {
 
 export const TUTORIAL_STEPS: {title: string; body: string[]}[] = [
   {
-    title: 'Welcome to Sweeper',
+    title: 'Welcome to Safeteed',
     body: [
-      'Sweeper helps you check a room for hidden cameras.',
+      'Safeteed helps you check a room for hidden cameras.',
       'Use the camera to look for lens glints and infrared light, or scan Wi-Fi and Bluetooth for devices worth a closer look.',
     ],
   },

@@ -148,7 +148,7 @@ export function buildReportNotes(session: SweepSession): string | undefined {
     item => item.status === 'suspicious',
   ).length;
   const parts = [
-    'Sweeper app sweep. Risk ' + risk.label + ' ' + risk.score + '/100.',
+    'Safeteed app sweep. Risk ' + risk.label + ' ' + risk.score + '/100.',
     'LAN hosts ' +
       session.networkDevices.length +
       ', Bluetooth devices ' +
@@ -188,7 +188,7 @@ export function buildReportNotes(session: SweepSession): string | undefined {
   // Final guard: never send text the backend privacy screen would reject.
   if (containsPrivateIdentifier(notes)) {
     notes =
-      'Sweeper app sweep. Risk ' + risk.label + ' ' + risk.score + '/100.';
+      'Safeteed app sweep. Risk ' + risk.label + ' ' + risk.score + '/100.';
   }
   return notes || undefined;
 }

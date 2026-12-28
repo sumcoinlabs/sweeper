@@ -84,7 +84,7 @@ function stateError(state: keyof typeof State): Error | null {
       );
     case 'Unauthorized':
       return new Error(
-        'Bluetooth permission is not available for Sweeper. Allow Bluetooth access and try again.',
+        'Bluetooth permission is not available for Safeteed. Allow Bluetooth access and try again.',
       );
     default:
       return null;
@@ -291,7 +291,7 @@ function assessmentFor(
           : 'moderate',
       userTitle: `Possible ${vendor.label} camera/security device`,
       userSummary:
-        `This Bluetooth device advertised a name associated with ${vendor.label} camera/security equipment. Sweeper treats it as a device worth checking, not proof of a hidden camera.`,
+        `This Bluetooth device advertised a name associated with ${vendor.label} camera/security equipment. Safeteed treats it as a device worth checking, not proof of a hidden camera.`,
       matchedVendor: vendor.label,
       backendReview: true,
       bluetoothOnlyThreatEligible: false,
@@ -337,7 +337,7 @@ function assessmentFor(
       ? 'Other Bluetooth device'
       : 'Unidentified Bluetooth device',
     userSummary:
-      'Sweeper heard this Bluetooth device but did not find a camera-specific fingerprint.',
+      'Safeteed heard this Bluetooth device but did not find a camera-specific fingerprint.',
     backendReview: false,
     bluetoothOnlyThreatEligible: false,
     evidenceCodes: name

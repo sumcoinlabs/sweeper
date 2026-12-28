@@ -68,7 +68,7 @@ function assessmentFor(device: NetworkDevice): NetworkAssessment {
     evidenceLevel: 'none',
     userTitle: 'Other network device',
     userSummary:
-      'Sweeper found this device but did not find camera-specific evidence.',
+      'Safeteed found this device but did not find camera-specific evidence.',
     backendReview: false,
     networkOnlyThreatEligible: false,
     evidenceCodes: [],
@@ -95,7 +95,7 @@ function buildExport(devices: NetworkDevice[]): string {
   );
 
   const lines = [
-    'SWEEPER WI-FI FINDINGS',
+    'SAFETEED WI-FI FINDINGS',
     `Generated: ${new Date().toISOString()}`,
     '',
     `Network hosts discovered: ${ipv4Devices.length || devices.length}`,
@@ -182,7 +182,7 @@ export function NetworkScreen({
 
   const stageSubtitle =
     scanStage === 0
-      ? 'Sweeper is looking for active local devices and advertised services.'
+      ? 'Safeteed is looking for active local devices and advertised services.'
       : scanStage === 1
         ? 'Each discovered host is checked for services commonly used by cameras and video equipment.'
         : 'Promising signals are tested to distinguish real video protocols from ordinary network services.';
@@ -247,7 +247,7 @@ export function NetworkScreen({
   const exportFindings = async () => {
     try {
       await Share.share({
-        title: 'Sweeper Wi-Fi findings',
+        title: 'Safeteed Wi-Fi findings',
         message: buildExport(devices),
       });
     } catch (e) {
@@ -269,7 +269,7 @@ export function NetworkScreen({
         <Body>{guidedStepForScreen('network').title}</Body>
 
         <Body>
-          Sweeper checks the local network for devices and behavior commonly
+          Safeteed checks the local network for devices and behavior commonly
           associated with cameras and video-security equipment.
         </Body>
 
@@ -371,7 +371,7 @@ export function NetworkScreen({
 
                   <Text style={styles.context}>
                     {cautions.length > 0
-                      ? 'Sweeper found network behavior that deserves a closer physical check.'
+                      ? 'Safeteed found network behavior that deserves a closer physical check.'
                       : 'No discovered device produced camera-specific network evidence in this pass.'}
                   </Text>
                 </View>
@@ -421,7 +421,7 @@ export function NetworkScreen({
 
                   <View style={styles.simpleSection}>
                     <Text style={styles.simpleTitle}>
-                      What Sweeper actually observed
+                      What Safeteed actually observed
                     </Text>
                     <Body>{assessment.userSummary}</Body>
                   </View>

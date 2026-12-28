@@ -91,7 +91,7 @@ function buildExport(devices: BleDeviceFinding[]): string {
   ).length;
 
   const lines = [
-    'SWEEPER BLUETOOTH FINDINGS',
+    'SAFETEED BLUETOOTH FINDINGS',
     `Generated: ${new Date().toISOString()}`,
     '',
     `Bluetooth advertisers heard: ${devices.length}`,
@@ -238,7 +238,7 @@ export function BluetoothScreen({
   const exportFindings = async () => {
     try {
       await Share.share({
-        title: 'Sweeper Bluetooth findings',
+        title: 'Safeteed Bluetooth findings',
         message: buildExport(devices),
       });
     } catch (e) {
@@ -260,7 +260,7 @@ export function BluetoothScreen({
         <Body>{guidedStepForScreen('bluetooth').title}</Body>
 
         <Body>
-          Sweeper listens for nearby Bluetooth advertisers and checks the
+          Safeteed listens for nearby Bluetooth advertisers and checks the
           identity they choose to broadcast for camera or security clues.
         </Body>
 
@@ -272,7 +272,7 @@ export function BluetoothScreen({
           <>
             <ScanPulse
               title="Listening for nearby devices"
-              subtitle="Walk slowly around the room while the beacon pulses. Sweeper is listening in every direction; it does not pretend to know a compass direction."
+              subtitle="Walk slowly around the room while the beacon pulses. Safeteed is listening in every direction; it does not pretend to know a compass direction."
               countText={`${count} advertiser${count === 1 ? '' : 's'} heard`}
               progress={scanProgress}
               primary="#58D6C0"
@@ -334,7 +334,7 @@ export function BluetoothScreen({
 
                   <Text style={styles.context}>
                     {cautions.length > 0
-                      ? 'Sweeper recognized Bluetooth information associated with camera or security equipment.'
+                      ? 'Safeteed recognized Bluetooth information associated with camera or security equipment.'
                       : 'Most cameras do not broadcast Bluetooth except during setup, so this scan mainly shows nearby smart devices and trackers. Next, check with the camera lens and IR.'}
                   </Text>
                 </View>
@@ -456,7 +456,7 @@ export function BluetoothScreen({
                 What this scan can and cannot see
               </Text>
               <Body>
-                Sweeper listens for Bluetooth Low Energy devices that are
+                Safeteed listens for Bluetooth Low Energy devices that are
                 advertising while this scan is running. A device that is not
                 advertising can remain invisible, which is why Bluetooth is
                 only one layer of the full sweep.
