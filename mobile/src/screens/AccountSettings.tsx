@@ -72,20 +72,19 @@ export function AccountSettings({ onBack }: { onBack: () => void }) {
 
         <Card>
           <Subtitle>Export My Data</Subtitle>
-          <Body>Tap to export your local data (device ID, consent, scan log) as JSON.</Body>
+          <Body>Save your local data as a JSON file.</Body>
           <PrimaryButton title="Export My Data" onPress={handleExport} />
-          <Body>To export data from a signed-in Safeteed account, sign in on the Safeteed website; account export is available there.</Body>
         </Card>
 
         <Card>
           <Subtitle>Delete Account</Subtitle>
-          <Body>Delete your Safeteed account, sign-in sessions, and subscription records permanently.</Body>
+          <Body>Permanently delete your Safeteed account.</Body>
           <DestructiveButton title="Delete Account" onPress={handleDeleteAccount} />
         </Card>
 
         <Card>
           <Subtitle>Forget This Device & Clear History</Subtitle>
-          <Body>Clear all local data stored on this device.</Body>
+          <Body>Clear all data stored on this device.</Body>
           <DestructiveButton title="Forget This Device & Clear History" onPress={handleClearDeviceData} />
         </Card>
 
@@ -113,7 +112,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: palette.bg,
-    paddingHorizontal: 16,
   },
   topBar: {
     flexDirection: 'row',

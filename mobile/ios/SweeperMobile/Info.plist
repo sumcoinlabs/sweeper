@@ -41,6 +41,11 @@
 	<string>Safeteed uses the local network to discover nearby devices and services that may help identify cameras or other network equipment.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Safeteed uses your location to tag the property being swept.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>SweepPreciseLocation</key>
+		<string>Safeteed needs precise location to tie this sweep to the correct property.</string>
+	</dict>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

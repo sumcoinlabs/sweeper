@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
-import {Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Linking, Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
   Body,
   Card,
@@ -81,9 +81,7 @@ export function LocationScreen({
         <View>
           <Title>Confirm your location</Title>
           <Body>
-            Safeteed requires a fresh, precise GPS fix before a property sweep
-            can continue. No manual address can substitute for the phone's
-            location.
+            We need a precise GPS fix for this property.
           </Body>
         </View>
 
@@ -91,10 +89,7 @@ export function LocationScreen({
           <Card style={styles.statusCard}>
             <Subtitle>Acquiring precise GPS…</Subtitle>
             <Body>
-              {Platform.OS === 'ios'
-                ? 'If iOS asks for location access, choose Allow While Using App and leave Precise Location on.'
-                : 'If Android asks for location access, choose While using the app and allow precise location.'} Safeteed waits for that choice before
-              starting the GPS timeout.
+              Allow location and keep Precise Location on.
             </Body>
           </Card>
         ) : null}
@@ -104,6 +99,9 @@ export function LocationScreen({
             <Text style={styles.errorTitle}>GPS required</Text>
             <Text style={styles.errorText}>{error}</Text>
           </View>
+        ) : null}
+        {error ? (
+          <SecondaryButton title="Open Settings" onPress={() => { void Linking.openSettings(); }} />
         ) : null}
 
         {location ? (
@@ -123,6 +121,16 @@ export function LocationScreen({
               {' '}
               {MAX_SWEEP_ACCURACY_METERS} m or better
             </Body>
+            {!accurate && (
+              <Body>
+                {Platform.OS === 'ios'
+                  ? 'Precise Location may be off. Turn it on in Settings, then refresh GPS.'
+                  : 'Precise location may be off. Allow it in Settings, then refresh GPS.'}
+              </Body>
+            )}
+            {!accurate && (
+              <SecondaryButton title="Open Settings" onPress={() => { void Linking.openSettings(); }} />
+            )}
           </Card>
         ) : null}
 

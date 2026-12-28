@@ -76,6 +76,7 @@ export function ConsentGate({
         </View>
         <Text style={styles.label}>{CONSENT_LABEL}</Text>
       </Pressable>
+      <Text testID="consent-helper" style={styles.helper}>Required to submit reports. You can still scan.</Text>
       <View style={styles.linksContainer}>
         <Text style={styles.linkText}>
           <Text
@@ -96,8 +97,7 @@ export function ConsentGate({
       </View>
       {!confirmed16Plus && (
         <Text testID="consent-blocked" style={styles.blockedMessage}>
-          Check "I am 16 or older" to submit reports. You can still scan and review
-          results on this device.
+          Check "I am 16 or older" to submit reports.
         </Text>
       )}
     </View>
@@ -108,8 +108,8 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: palette.panel,
     borderRadius: 12,
-    padding: 16,
-    marginVertical: 8,
+    padding: 12,
+    marginVertical: 4,
   },
   pressable: {
     flexDirection: 'row',
@@ -142,6 +142,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     flexShrink: 1,
   },
+  helper: {
+    color: palette.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
   linksContainer: {
     flexDirection: 'row',
     marginTop: 8,
@@ -152,8 +158,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   link: {
-    color: '#6be5cc',
-    textDecorationLine: 'underline',
+    color: palette.accent,
   },
   blockedMessage: {
     color: palette.accent,

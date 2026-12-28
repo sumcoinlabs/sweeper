@@ -3,7 +3,6 @@ import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {BrandLogo} from '../components/BrandLogo';
 import {
   Body,
-  PrimaryButton,
   Screen,
   Title,
   palette,
@@ -37,14 +36,14 @@ export function HomeScreen({
         <View style={styles.hero}>
           <Title>Check a room for signs of hidden surveillance.</Title>
           <Text style={styles.bodyText}>
-            One tap starts a guided sweep: Wi-Fi, Bluetooth, camera lens and
-            IR, then a quick physical check. You can switch to a quick camera
-            check anytime during the sweep.
+            Guided sweep: Wi-Fi, Bluetooth, lens and IR, then a physical check.
           </Text>
         </View>
 
         <View style={styles.cta}>
-          <PrimaryButton title={HOME_START_LABEL} onPress={onStart} />
+          <Pressable onPress={onStart} accessibilityRole="button" accessibilityLabel={HOME_START_LABEL} style={({pressed}) => [styles.startButton, pressed && styles.startPressed]}>
+            <Text style={styles.startButtonText}>{HOME_START_LABEL}</Text>
+          </Pressable>
         </View>
 
         <View style={styles.secondary}>
@@ -67,9 +66,7 @@ export function HomeScreen({
             </Pressable>
           )}
           <Text style={styles.disclaimer}>
-            No phone-only detector can guarantee a room is camera-free. Safeteed
-            highlights evidence worth inspecting instead of making automatic
-            accusations.
+            No phone can guarantee a room is camera-free.
           </Text>
         </View>
       </ScrollView>
@@ -87,7 +84,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 28,
+    marginBottom: 20,
   },
   brand: {
     color: palette.accent,
@@ -98,15 +95,33 @@ const styles = StyleSheet.create({
   hero: {
     marginBottom: 8,
   },
+  startButton: {
+    minHeight: 64,
+    backgroundColor: palette.accent,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
+    paddingHorizontal: 20,
+  },
+  startButtonText: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#07110f',
+    textAlign: 'center',
+  },
+  startPressed: {
+    opacity: 0.85,
+  },
   cta: {
     marginTop: 10,
-    marginBottom: 32,
+    marginBottom: 16,
   },
   secondary: {
-    marginTop: 28,
-    paddingTop: 8,
+    marginTop: 12,
+    paddingTop: 0,
     alignItems: 'center',
-    gap: 14,
+    gap: 2,
   },
   link: {
     alignSelf: 'stretch',
@@ -114,27 +129,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 10,
     paddingHorizontal: 18,
-    minHeight: 48,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    minHeight: 44,
   },
   settingsLink: {
     marginTop: 0,
   },
   linkText: {
-    color: palette.text,
-    fontSize: 15,
-    fontWeight: '700',
+    color: palette.accent,
+    fontSize: 16,
+    fontWeight: '600',
   },
   bodyText: {
     color: 'rgba(255, 255, 255, 0.78)',
+    fontSize: 16,
+    lineHeight: 22,
   },
   disclaimer: {
     color: palette.muted,
     fontSize: 13,
-    lineHeight: 19,
     textAlign: 'center',
     paddingHorizontal: 14,
   },
