@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   link: {
-    color: palette.accent,
+    color: '#6be5cc',
     textDecorationLine: 'underline',
   },
   blockedMessage: {
