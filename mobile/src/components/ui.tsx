@@ -61,6 +61,9 @@ export function PrimaryButton({
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{disabled: disabled || loading, busy: loading}}
       disabled={disabled || loading}
       onPress={onPress}
       style={({pressed}) => [

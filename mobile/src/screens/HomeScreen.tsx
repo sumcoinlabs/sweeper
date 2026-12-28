@@ -208,6 +208,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 8,
     top: 28,
+    width: 84,
+    height: 104,
   },
   secondary: {
     marginTop: 12,

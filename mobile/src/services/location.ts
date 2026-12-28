@@ -4,7 +4,6 @@ import {reverseGeocode} from '@inoxialabs/react-native-nitro-location-geocoder';
 import type {LocationInfo} from '../types';
 
 export const MAX_SWEEP_ACCURACY_METERS = 15;
-export const COARSE_FALLBACK_ACCURACY_METERS = 50;
 export const FIX_WINDOW_MS = 18000;
 
 Geolocation.setRNConfiguration({
@@ -69,7 +68,9 @@ function friendlyLocationError(error: unknown): Error {
   return new Error(source?.message || 'Unable to get your current location.');
 }
 
-async function getAccuratePosition(): Promise<{
+async function getAccuratePosition(
+  signal?: AbortSignal,
+): Promise<{
   lat: number;
   lng: number;
   accuracy: number;
@@ -81,13 +82,47 @@ async function getAccuratePosition(): Promise<{
       accuracy: number;
     } | null = null;
     let lastError: unknown = null;
-    let resolved = false;
+    let settled = false;
     let timerId: ReturnType<typeof setTimeout>;
+
+    function settle(value: {
+      lat: number;
+      lng: number;
+      accuracy: number;
+    } | Error) {
+      if (settled) return;
+      settled = true;
+      Geolocation.clearWatch(watchId);
+      clearTimeout(timerId);
+      if (signal) {
+        signal.removeEventListener('abort', onAbort);
+      }
+      if (value instanceof Error) {
+        reject(value);
+      } else {
+        resolve(value);
+      }
+    }
+
+    function onAbort() {
+      if (settled) return;
+      settle(new Error('Location capture was cancelled.'));
+    }
+
+    if (signal?.aborted) {
+      reject(new Error('Location capture was cancelled.'));
+      return;
+    }
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, {once: true});
+    }
 
     const watchId = Geolocation.watchPosition(
       position => {
+        if (settled) return;
         const accuracy = position.coords.accuracy;
-        if (!Number.isFinite(accuracy)) {
+        if (!Number.isFinite(accuracy) || accuracy < 0) {
           return;
         }
         if (!bestFix || accuracy < bestFix.accuracy) {
@@ -98,54 +133,37 @@ async function getAccuratePosition(): Promise<{
           };
         }
         if (accuracy <= MAX_SWEEP_ACCURACY_METERS) {
-          resolved = true;
-          Geolocation.clearWatch(watchId);
-          clearTimeout(timerId);
-          resolve(bestFix);
+          settle(bestFix);
         }
       },
       error => {
         lastError = error;
         const err = error as NativeGeoError;
-        if (err?.code === 1 && !resolved) {
-          resolved = true;
-          Geolocation.clearWatch(watchId);
-          clearTimeout(timerId);
-          reject(friendlyLocationError(error));
+        if (err?.code === 1 && !settled) {
+          settle(friendlyLocationError(error));
         }
       },
       {
         enableHighAccuracy: true,
         maximumAge: 0,
         distanceFilter: 0,
-        timeout: FIX_WINDOW_MS,
       },
     );
 
     timerId = setTimeout(() => {
-      if (resolved) return;
-      resolved = true;
-      Geolocation.clearWatch(watchId);
-      if (bestFix && Number.isFinite(bestFix.accuracy) && bestFix.accuracy <= COARSE_FALLBACK_ACCURACY_METERS) {
-        resolve(bestFix);
+      if (settled) return;
+      if (bestFix && Number.isFinite(bestFix.accuracy) && bestFix.accuracy >= 0) {
+        settle(bestFix);
       } else if (lastError) {
-        reject(friendlyLocationError(lastError));
-      } else if (bestFix) {
-        reject(
-          new Error(
-            `GPS accuracy is about ${Math.round(
-              bestFix.accuracy,
-            )} m. Safeteed requires ${MAX_SWEEP_ACCURACY_METERS} m accuracy or better before continuing.`,
-          ),
-        );
+        settle(friendlyLocationError(lastError));
       } else {
-        reject(friendlyLocationError(lastError));
+        settle(new Error('Could not get a GPS fix. Move near a window or outdoors and try again.'));
       }
     }, FIX_WINDOW_MS);
   });
 }
 
-export async function detectLocation(): Promise<LocationInfo> {
+export async function detectLocation(signal?: AbortSignal): Promise<LocationInfo> {
   let granted = false;
 
   try {
@@ -160,7 +178,15 @@ export async function detectLocation(): Promise<LocationInfo> {
     );
   }
 
-  const position = await getAccuratePosition();
+  if (signal?.aborted) {
+    throw new Error('Location capture was cancelled.');
+  }
+
+  const position = await getAccuratePosition(signal);
+
+  if (signal?.aborted) {
+    throw new Error('Location capture was cancelled.');
+  }
 
   let locality = '';
   let administrativeArea = '';
