@@ -18,9 +18,11 @@ import {HOME_START_LABEL} from '../services/sweepFlow';
 export function HomeScreen({
   onStart,
   onReplayTutorial,
+  onOpenSettings,
 }: {
   onStart: () => void;
   onReplayTutorial: () => void;
+  onOpenSettings?: () => void;
 }) {
   return (
     <Screen>
@@ -54,6 +56,16 @@ export function HomeScreen({
             style={styles.link}>
             <Text style={styles.linkText}>How Safeteed works</Text>
           </Pressable>
+          {onOpenSettings && (
+            <Pressable
+              onPress={onOpenSettings}
+              accessibilityRole="button"
+              accessibilityLabel="Account & data"
+              hitSlop={10}
+              style={[styles.link, styles.settingsLink]}>
+              <Text style={styles.linkText}>Account & data</Text>
+            </Pressable>
+          )}
           <Text style={styles.disclaimer}>
             No phone-only detector can guarantee a room is camera-free. Safeteed
             highlights evidence worth inspecting instead of making automatic
@@ -97,6 +109,10 @@ const styles = StyleSheet.create({
   link: {
     paddingVertical: 8,
     paddingHorizontal: 12,
+    minHeight: 44,
+  },
+  settingsLink: {
+    marginTop: 4,
   },
   linkText: {
     color: palette.muted,
