@@ -12,6 +12,9 @@ Skips Privacy Policy and Terms of Service (standing rule).
 import os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
+_pt = os.path.expanduser('~/android-sdk/platform-tools')
+os.environ['PATH'] = _pt + os.pathsep + os.environ.get('PATH', '')
+
 PKG = "com.sweepermobile"
 ACT = PKG + "/.MainActivity"
 RUN = sys.argv[1] if len(sys.argv) > 1 else "."
@@ -186,6 +189,9 @@ def capture(name, markers, where):
         # one more chance after a short settle
         time.sleep(3)
         ok, root = screen_has(markers)
+    # When markers is empty, treat the marker check as passed
+    if not markers:
+        ok = True
     png = adb("exec-out", "screencap", "-p", binary=True, timeout=30)
     path = os.path.join(RUN, name)
     with open(path, "wb") as f:
@@ -208,15 +214,24 @@ def capture_expanded(toggle_texts, name, where, substring=True):
     """Stage 4: open an expanded state (Technical details, unnamed drawer, Tips), capture it, save the UI dump, then collapse."""
     try:
         root = dump()
-        n = find(root, toggle_texts, exact=not substring)
+        n = _find_toggles(root, toggle_texts, substring)
         if n is None:
-            for _ in range(4):
+            for _ in range(6):
                 shell("input swipe 540 1500 540 600 300")
                 time.sleep(1)
                 root = dump()
-                n = find(root, toggle_texts, exact=not substring)
+                n = _find_toggles(root, toggle_texts, substring)
                 if n is not None:
                     break
+            if n is None:
+                # scroll back up and search again
+                for _ in range(6):
+                    shell("input swipe 540 600 540 1500 300")
+                    time.sleep(1)
+                    root = dump()
+                    n = _find_toggles(root, toggle_texts, substring)
+                    if n is not None:
+                        break
         if n is None:
             note("NOTE %s: expanded-state toggle %s not found; skipped." % (where, toggle_texts))
             return
@@ -226,15 +241,68 @@ def capture_expanded(toggle_texts, name, where, substring=True):
         root = dump()
         if root is not None:
             ET.ElementTree(root).write(os.path.join(RUN, name.replace(".png", ".xml")))
-        root = dump()
-        collapse = find(root, [t.replace("Show", "Hide").replace("Tips", "Hide tips") for t in toggle_texts], exact=False)
-        if collapse is None and "unnamed" in " ".join(toggle_texts):
-            collapse = find(root, toggle_texts, exact=False)
-        if collapse is not None:
-            tap_node(collapse)
-            time.sleep(1)
+        # Collapse
+        _collapse_expanded(toggle_texts, root)
     except Exception as e:
         note("PROBLEM %s expanded capture: %s" % (where, e))
+
+
+def _find_toggles(root, toggle_texts, substring):
+    """Find toggle nodes case-insensitively by substring on text OR content-desc.
+    For 'Tips' or 'info and tips', only match exact text 'tips' or 'info and tips'."""
+    want = [t.lower() for t in toggle_texts]
+    is_tips_search = any(w == 'tips' for w in want)
+    for n in nodes(root):
+        t, d = label(n)
+        t_lower = t.lower()
+        d_lower = d.lower()
+        for lab in [t_lower, d_lower]:
+            if not lab:
+                continue
+            if is_tips_search:
+                if lab == 'tips' or lab == 'info and tips':
+                    return n
+            else:
+                if any(w in lab for w in want):
+                    return n
+    return None
+
+
+def _collapse_expanded(toggle_texts, root):
+    """Collapse the expanded state and verify."""
+    # Determine which type of expanded state this is
+    texts_lower = " ".join(toggle_texts).lower()
+    collapse = None
+    if 'technical details' in texts_lower:
+        collapse = find(root, ['Hide Technical details'], exact=False)
+        if collapse is None:
+            # tap the toggle again
+            collapse = find(root, toggle_texts, exact=False)
+    elif 'unnamed' in texts_lower:
+        collapse = find(root, toggle_texts, exact=False)
+    elif 'tips' in texts_lower or 'info and tips' in texts_lower:
+        collapse = find(root, ['Close tips'], exact=False)
+    if collapse is not None:
+        tap_node(collapse)
+        time.sleep(1)
+        note("NOTE %s: collapsed expanded state." % "expanded")
+    else:
+        # Fallback for Tips: keyevent 4
+        if 'tips' in texts_lower or 'info and tips' in texts_lower:
+            shell("input keyevent 4")
+            time.sleep(1)
+            note("NOTE %s: collapsed expanded state (fallback keyevent)." % "expanded")
+        else:
+            note("NOTE %s: could not find collapse control; tried keyevent." % "expanded")
+            shell("input keyevent 4")
+            time.sleep(1)
+    # Verify close tips is gone if it was Tips
+    if 'tips' in texts_lower or 'info and tips' in texts_lower:
+        root2 = dump()
+        if find(root2, ['Close tips'], exact=False) is not None:
+            shell("input keyevent 4")
+            time.sleep(1)
+            note("NOTE %s: still open after collapse, sent keyevent 4." % "expanded")
 
 
 def relaunch(where):
