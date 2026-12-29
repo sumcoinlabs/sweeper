@@ -104,6 +104,11 @@ export function EvidenceBatchSheet({
     if (!visible) {
       setStatus('');
       setConfirmDiscard(false);
+      setSubmitted(false);
+      setSpot('');
+      setLook('');
+      setRoom('');
+      setNote('');
     }
   }, [visible]);
 
@@ -282,7 +287,10 @@ export function EvidenceBatchSheet({
                     />
                   </>
                 ) : null}
-                {!(onSubmitEvidence && !submitted) ? (
+                {submitted ? (
+                  <Action title="Done" onPress={onDone} disabled={busy} />
+                ) : null}
+                {!submitted ? (
                   <>
                     <PrimaryButton
                       title="Capture another"
