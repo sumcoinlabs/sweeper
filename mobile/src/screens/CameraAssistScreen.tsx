@@ -11,7 +11,9 @@ import React, {
 } from 'react';
 import {
   Animated,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   Vibration,
@@ -58,12 +60,10 @@ import {
   IR_GUIDANCE,
   LENS_GUIDANCE,
   nextSensitivity,
-  opticalSignalQuality,
   passesOpticalFilter,
   sensitivityLabel,
   type OpticalSensitivity,
 } from '../services/opticalQuality';
-import {guidedStepForScreen} from '../services/guidedSweep';
 import type {EvidencePhoto} from '../types';
 import {BrandLogo} from '../components/BrandLogo';
 
@@ -158,6 +158,10 @@ const CameraHost = memo(
         qualityPrioritization: 'balanced',
         quality: 0.9,
       });
+
+      useEffect(() => {
+        onTorchAvailability(device?.hasTorch === true && position === 'back');
+      }, [device, position, onTorchAvailability]);
 
       const {resizer, error: resizerError} = useResizer({
         width: ANALYSIS_WIDTH,
@@ -312,12 +316,6 @@ const CameraHost = memo(
       }, [device, onCameraError]);
 
       useEffect(() => {
-        onTorchAvailability(
-          device?.hasTorch === true && position === 'back',
-        );
-      }, [device, position, onTorchAvailability]);
-
-      useEffect(() => {
         if (
           previewCameraRef.current &&
           device?.hasTorch &&
@@ -345,6 +343,21 @@ const CameraHost = memo(
             torchMode={!device.hasTorch ? undefined : position === 'back' && torchOn ? 'on' : 'off'}
             resizeMode="cover"
             onPreviewStarted={onPreviewReady}
+            onStarted={() => {
+              if (
+                torchOn &&
+                position === 'back' &&
+                device.hasTorch
+              ) {
+                try {
+                  previewCameraRef.current?.controller
+                    ?.setTorchMode('on')
+                    .catch(() => onTorchError());
+                } catch {
+                  onTorchError();
+                }
+              }
+            }}
             onError={error => {
               const message =
                 error instanceof Error
@@ -449,6 +462,7 @@ export function CameraAssistScreen({
     useState<'front' | 'back'>('back');
   const [torchOn, setTorchOn] = useState(false);
   const [torchUnavailable, setTorchUnavailable] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(true);
   const [cameraError, setCameraError] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const torchOnRef = useRef(torchOn);
@@ -467,8 +481,6 @@ export function CameraAssistScreen({
   const [panningTooFast, setPanningTooFast] =
     useState(false);
   const [modeTrackWidth, setModeTrackWidth] = useState(0);
-  const [infoContentHeight, setInfoContentHeight] =
-    useState(0);
 
   const projectCandidate = useCallback(
     (
@@ -616,14 +628,6 @@ export function CameraAssistScreen({
       sweepLoop.stop();
     };
   }, [pulse, sweep]);
-
-  useEffect(() => {
-    Animated.timing(infoAnim, {
-      toValue: infoOpen ? 1 : 0,
-      duration: 260,
-      useNativeDriver: false,
-    }).start();
-  }, [infoAnim, infoContentHeight, infoOpen]);
 
   useEffect(() => {
     Animated.timing(modeSlide, {
@@ -1370,9 +1374,7 @@ export function CameraAssistScreen({
 
   const handleTorchAvailability = useCallback(
     (available: boolean) => {
-      if (available) {
-        setTorchUnavailable(false);
-      }
+      setTorchSupported(available);
     },
     [],
   );
@@ -1593,20 +1595,20 @@ export function CameraAssistScreen({
         onPreviewReady={handlePreviewReady}
       />
 
-      {cameraError ? (
-        <View
-          pointerEvents="none"
-          style={styles.cameraErrorBanner}>
-          <Text style={styles.cameraErrorText}>
-            {cameraError}
-          </Text>
-        </View>
-      ) : null}
-
       {modeSwitcher ? (
         <View
           style={[styles.sweepModeBar, {top: insets.top + 70}]}>
           {modeSwitcher}
+        </View>
+      ) : null}
+
+      {cameraError ? (
+        <View
+          pointerEvents="none"
+          style={[styles.cameraErrorBanner, {top: insets.top + (modeSwitcher ? 130 : 72)}]}>
+          <Text style={styles.cameraErrorText}>
+            {cameraError}
+          </Text>
         </View>
       ) : null}
 
@@ -1990,18 +1992,18 @@ export function CameraAssistScreen({
               onPress={() => setTorchOn(value => !value)}
               accessibilityRole="button"
               accessibilityLabel="Toggle scan light"
-              disabled={torchUnavailable}
+              accessibilityState={{disabled: torchUnavailable || !torchSupported, selected: torchOn}}
+              disabled={torchUnavailable || !torchSupported}
               style={[
                 styles.toolButton,
-                styles.toolButtonWide,
                 torchOn && styles.toolButtonOn,
               ]}>
               <Text style={styles.toolText} numberOfLines={1}>
-                {torchUnavailable
+                {torchUnavailable || !torchSupported
                   ? 'Scan light unavailable'
                   : torchOn
-                    ? 'SCAN LIGHT ON'
-                    : 'TURN ON SCAN LIGHT'}
+                    ? 'Light on'
+                    : 'Turn on light'}
               </Text>
             </Pressable>
           ) : (
@@ -2012,7 +2014,8 @@ export function CameraAssistScreen({
                 )
               }
               accessibilityRole="button"
-              style={[styles.toolButton, styles.toolButtonWide]}>
+              accessibilityLabel="Switch camera"
+              style={styles.toolButton}>
               <Text style={styles.toolText} numberOfLines={1}>
                 USE {position === 'back' ? 'FRONT' : 'REAR'} CAMERA
               </Text>
@@ -2031,12 +2034,14 @@ export function CameraAssistScreen({
 
           <Pressable
             onPress={() => setSoundEnabled(value => !value)}
+            accessibilityRole="button"
+            accessibilityLabel={soundEnabled ? 'Turn sound off' : 'Turn sound on'}
             style={[
               styles.soundButton,
               soundEnabled && styles.soundButtonOn,
             ]}>
             <Text style={styles.soundButtonText}>
-              {soundEnabled ? 'SOUND ON' : 'MUTED'}
+              {soundEnabled ? 'Sound on' : 'Sound off'}
             </Text>
           </Pressable>
 
@@ -2050,15 +2055,9 @@ export function CameraAssistScreen({
               infoOpen && styles.infoButtonOn,
             ]}>
             <Text style={styles.soundButtonText}>
-              {infoOpen ? 'HIDE TIPS ▴' : 'INFO / TIPS ▾'}
+              {infoOpen ? 'Hide tips' : 'Tips'}
             </Text>
           </Pressable>
-
-          <View style={styles.cameraBadge}>
-            <Text style={styles.cameraBadgeText}>
-              {position.toUpperCase()}
-            </Text>
-          </View>
         </View>
 
         {state.visible ? (
@@ -2080,39 +2079,6 @@ export function CameraAssistScreen({
           </View>
         ) : null}
 
-        {quickMode ? (
-          <Text style={styles.message}>
-            Quick Camera Check: look for lens glints and infrared light.
-          </Text>
-        ) : (
-          <Text style={styles.message}>
-            {guidedStepForScreen('camera', mode).title}
-          </Text>
-        )}
-        <Text style={styles.message}>
-          {
-            opticalSignalQuality({
-              visible: state.visible,
-              strong: state.strong,
-              score: state.averageScore,
-              circularity: state.candidate?.circularity ?? 0,
-            }).label
-          }
-        </Text>
-        {mode === 'lens' ? (
-          // Always reserve this line so the scan-light toggle stays at a fixed
-          // vertical position when the helper text is hidden after toggling on.
-          <Text
-            style={[styles.message, torchOn && styles.messageReserved]}
-            accessibilityElementsHidden={torchOn}
-            importantForAccessibility={torchOn ? 'no-hide-descendants' : 'auto'}>
-            Turn on the scan light for Lens Glint. {LENS_GUIDANCE}
-          </Text>
-        ) : null}
-        {mode === 'ir' ? (
-          <Text style={styles.message}>{IR_GUIDANCE}</Text>
-        ) : null}
-
         {message ? (
           <Text style={styles.message}>
             {message}
@@ -2122,77 +2088,101 @@ export function CameraAssistScreen({
         <PrimaryButton
           title={
             state.visible
-              ? 'MARK THIS SPOT'
-              : 'TAKE A PHOTO'
+              ? 'Mark this spot'
+              : 'Take a photo'
           }
           onPress={capture}
           loading={capturing}
         />
 
-        <SecondaryButton title={doneLabel} onPress={onDone} />
+        <Pressable
+          onPress={onDone}
+          accessibilityRole="button"
+          accessibilityLabel={doneLabel}
+          style={{minHeight: 44, alignItems: 'center', justifyContent: 'center'}}>
+          <Text style={{color: '#f2f6fa', fontSize: 15}}>{doneLabel}</Text>
+        </Pressable>
 
 
-        <Animated.View
-          pointerEvents={infoOpen ? 'auto' : 'none'}
-          style={[
-            styles.infoDrawer,
-            {
-              height: infoAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, Math.max(infoContentHeight, 1)],
-              }),
-              opacity: infoAnim,
-            },
-          ]}>
+        <Modal
+          transparent
+          animationType="fade"
+          visible={infoOpen}
+          onRequestClose={() => setInfoOpen(false)}>
           <View
-            style={styles.infoDrawerInner}
-            onLayout={event => {
-              const measured = Math.ceil(
-                event.nativeEvent.layout.height,
-              );
-              setInfoContentHeight(current =>
-                current === measured ? current : measured,
-              );
-            }}
-            accessibilityElementsHidden={!infoOpen}
-            importantForAccessibility={
-              infoOpen ? 'auto' : 'no-hide-descendants'
-            }>
-            <Text style={styles.statusBody}>
-              {statusBody}
-            </Text>
-
-            {mode === 'ir' ? (
-              <Text style={styles.irTip}>
-                If IR is not visible, try the other camera. A TV
-                remote can be used as an optional sensitivity
-                check.
-              </Text>
-            ) : null}
-
-            <Text style={styles.infoCue}>
-              • Lens Glint: angle the phone slightly and pan
-              slowly about 2–6 ft from smoke detectors, clocks,
-              outlets and vents so the 1.8–2.2 s reticle lock
-              can stabilize.
-            </Text>
-            <Text style={styles.infoCue}>
-              • IR Check: dim or turn off the room lights, then
-              look for small white or purple points.
-            </Text>
-            <Text style={styles.infoHonest}>
-              No lens glints seen yet is not an all-clear.
-              Offline, SD-card, or angled cameras still need a
-              quick physical check.
-            </Text>
-
-            <Text style={styles.disclaimer}>
-              Glass, LEDs and polished surfaces can also reflect
-              brightly. A highlighted point is a reason to inspect,
-              not proof of a hidden camera.
-            </Text>
+            style={{
+              flex: 1,
+              justifyContent: 'flex-end',
+              backgroundColor: 'rgba(0,0,0,0.45)',
+            }}>
+            <View
+              style={{
+                height: Math.min(viewportHeight * 0.4, 360),
+                backgroundColor: '#131b24',
+                borderTopLeftRadius: 22,
+                borderTopRightRadius: 22,
+                padding: 16,
+                paddingBottom: insets.bottom + 12,
+              }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  marginBottom: 12,
+                }}>
+                <Text
+                  style={{
+                    color: '#fff',
+                    fontSize: 18,
+                    fontWeight: 'bold',
+                    flex: 1,
+                  }}>
+                  Tips
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close tips"
+                  style={{
+                    minHeight: 44,
+                    justifyContent: 'center',
+                  }}
+                  onPress={() => setInfoOpen(false)}>
+                  <Text style={{color: '#55d6be', fontSize: 15}}>
+                    Close
+                  </Text>
+                </Pressable>
+              </View>
+              <ScrollView style={{flex: 1}}>
+                <Text style={styles.statusBody}>
+                  {statusBody}
+                </Text>
+                {mode === 'ir' ? (
+                  <Text style={styles.infoCue}>
+                    If IR is not visible, switch cameras.
+                  </Text>
+                ) : null}
+                <Text style={styles.infoCue}>
+                  Lens Glint: tilt the phone and pan slowly.
+                </Text>
+                <Text style={styles.infoCue}>
+                  IR Check: dim the lights and look for bright points.
+                </Text>
+                <Text style={styles.infoCue}>
+                  Sensitivity: Low shows only strong reflections.
+                </Text>
+                <Text style={styles.infoCue}>
+                  Sensitivity: Normal is best for most rooms.
+                </Text>
+                <Text style={styles.infoCue}>
+                  Sensitivity: High shows faint reflections and close-up targets.
+                </Text>
+                <Text style={styles.infoHonest}>
+                  No glint is not an all-clear. Check the room too.
+                </Text>
+              </ScrollView>
+            </View>
           </View>
-        </Animated.View>
+        </Modal>
       </View>
     </View>
   );
@@ -2528,7 +2518,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   toolButton: {
-    flex: 1,
+    flexBasis: '46%',
+    flexGrow: 1,
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
@@ -2536,19 +2527,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#151e2a',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
   },
   toolButtonOn: {
     borderColor: '#55d6be',
     backgroundColor: '#11372f',
-  },
-  toolButtonWide: {
-    flexBasis: '100%',
-    width: '100%',
-    flexGrow: 0,
-    flexShrink: 0,
-    minHeight: 44,
-    paddingVertical: 8,
   },
   messageReserved: {
     opacity: 0,
@@ -2560,6 +2543,9 @@ const styles = StyleSheet.create({
     right: 12,
     alignItems: 'center',
     zIndex: 10,
+    backgroundColor: 'rgba(19,27,36,0.95)',
+    padding: 10,
+    borderRadius: 12,
   },
   cameraErrorText: {
     color: '#ff4d4f',
@@ -2569,10 +2555,11 @@ const styles = StyleSheet.create({
   },
   toolText: {
     color: '#f2f6fa',
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '900',
   },
   soundButton: {
+    flexBasis: '46%',
     flexGrow: 1,
     minHeight: 44,
     borderRadius: 12,
@@ -2581,7 +2568,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#121a24',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
   },
   soundButtonOn: {
     borderColor: '#ffb44d',
@@ -2589,24 +2576,10 @@ const styles = StyleSheet.create({
   },
   soundButtonText: {
     color: '#e8edf3',
-    fontSize: 9,
+    fontSize: 13,
     fontWeight: '900',
   },
-  cameraBadge: {
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#3d4d61',
-    backgroundColor: '#101722',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 11,
-  },
-  cameraBadgeText: {
-    color: '#91a1b4',
-    fontSize: 10,
-    fontWeight: '900',
-  },
+
   scoreTrack: {
     height: 7,
     borderRadius: 99,

@@ -37,9 +37,9 @@ export function nextSensitivity(current: OpticalSensitivity): OpticalSensitivity
 }
 
 export function sensitivityLabel(value: OpticalSensitivity): string {
-  if (value === 'low') return 'SENS: LOW';
-  if (value === 'high') return 'SENS: HIGH';
-  return 'SENS: NORMAL';
+  if (value === 'low') return 'Sensitivity: Low';
+  if (value === 'high') return 'Sensitivity: High';
+  return 'Sensitivity: Normal';
 }
 
 /** Wide or flat bright patches (windows, lamps, mirror glare) rather than a compact dot. */
