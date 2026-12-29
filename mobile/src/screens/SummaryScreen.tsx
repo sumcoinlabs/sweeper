@@ -13,6 +13,7 @@ import {
   palette,
 } from '../components/ui';
 import {submitSweep} from '../services/api';
+import {clearEvidenceCache} from '../services/evidenceCapture';
 import type {SweepSession} from '../types';
 import {calculateRisk} from '../utils/risk';
 
@@ -23,6 +24,7 @@ export function SummaryScreen({
   onRestart,
   modeSwitcher,
   canSubmitReports = true,
+  onPhotosCleared,
 }: {
   session: SweepSession;
   onNotes: (notes: string) => void;
@@ -31,6 +33,7 @@ export function SummaryScreen({
   /** Guided / Quick mode switcher rendered above the step content. */
   modeSwitcher?: ReactNode;
   canSubmitReports?: boolean;
+  onPhotosCleared?: () => void;
 }) {
   const risk = useMemo(() => calculateRisk(session), [session]);
   const [notes, setNotes] = useState(session.notes);
@@ -77,6 +80,16 @@ export function SummaryScreen({
       const result = await submitSweep(payload);
 
       const kept = result.photosKeptOnDevice;
+      // The current backend stores reports only. Keep photos that were not
+      // uploaded so a successful report cannot destroy the only copy.
+      if (payload.photos.length > 0 && kept === 0) {
+        try {
+          await clearEvidenceCache();
+          onPhotosCleared?.();
+        } catch {
+          // The report was submitted; the cache can be cleared with a new sweep.
+        }
+      }
       const photoNote = kept
         ? ` · ${kept} evidence photo${kept === 1 ? '' : 's'} kept on this device (photo upload is not available yet)`
         : '';

@@ -3,7 +3,7 @@ const mockDirs = new Set<string>();
 let mockScoringFails = false;
 
 jest.mock('react-native-file-access', () => ({
-  Dirs: {CacheDir: '/cache'},
+  Dirs: { CacheDir: '/cache' },
   FileSystem: {
     exists: jest.fn(async (p: string) => mockFiles.has(p) || mockDirs.has(p)),
     mkdir: jest.fn(async (p: string) => {
@@ -26,7 +26,7 @@ jest.mock('react-native-file-access', () => ({
 }));
 
 jest.mock('react-native-nitro-image', () => ({
-  loadImage: jest.fn(async ({filePath}: {filePath: string}) => {
+  loadImage: jest.fn(async ({ filePath }: { filePath: string }) => {
     if (mockScoringFails) throw new Error('decode failed');
     const buffer = mockFiles.get(filePath)!;
     const image = {
@@ -45,7 +45,7 @@ jest.mock('react-native-nitro-image', () => ({
   }),
 }));
 
-import {PermissionsAndroid} from 'react-native';
+import { PermissionsAndroid } from 'react-native';
 import {
   captureEvidenceBurst,
   clearEvidenceCache,
@@ -57,8 +57,15 @@ function pixels(kind: 'sharp' | 'flat' | 'soft'): ArrayBuffer {
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
       const value =
-        kind === 'sharp' ? ((x + y) % 2 === 0 ? 255 : 0) :
-        kind === 'soft' ? ((x + y) % 2 === 0 ? 140 : 110) : 120;
+        kind === 'sharp'
+          ? (x + y) % 2 === 0
+            ? 255
+            : 0
+          : kind === 'soft'
+          ? (x + y) % 2 === 0
+            ? 140
+            : 110
+          : 120;
       const i = (y * 8 + x) * 4;
       data[i] = value;
       data[i + 1] = value;
@@ -118,7 +125,7 @@ test('cancellation deletes every captured frame', async () => {
     return path;
   });
   await expect(
-    captureEvidenceBurst(capture, {isCancelled: () => cancelled}),
+    captureEvidenceBurst(capture, { isCancelled: () => cancelled }),
   ).resolves.toBeNull();
   expect(mockFiles.size).toBe(0);
 });
@@ -127,7 +134,9 @@ test('fails when no frame can be captured', async () => {
   const capture = jest.fn(async () => {
     throw new Error('camera off');
   });
-  await expect(captureEvidenceBurst(capture)).rejects.toThrow('Could not take a photo');
+  await expect(captureEvidenceBurst(capture)).rejects.toThrow(
+    'Could not take a photo',
+  );
   expect(mockFiles.size).toBe(0);
 });
 

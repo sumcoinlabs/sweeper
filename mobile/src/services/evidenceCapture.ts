@@ -1,4 +1,4 @@
-import {Dirs, FileSystem} from 'react-native-file-access';
+import { Dirs, FileSystem } from 'react-native-file-access';
 
 let counter = 0;
 
@@ -52,7 +52,11 @@ export function sharpnessOfPixels(
     for (let x = 1; x < width - 1; x++) {
       const i = y * width + x;
       const lap =
-        gray[i - width] + gray[i + width] + gray[i - 1] + gray[i + 1] - 4 * gray[i];
+        gray[i - width] +
+        gray[i + width] +
+        gray[i - 1] +
+        gray[i + 1] -
+        4 * gray[i];
       sum += lap;
       sumSquares += lap * lap;
       count++;
@@ -82,11 +86,20 @@ export async function storeEvidencePhoto(path: string): Promise<string> {
     }
     const match = /\.([a-zA-Z0-9]+)$/.exec(source);
     const candidate = match ? match[1].toLowerCase() : 'jpg';
-    const ext = ['jpg', 'jpeg', 'heic', 'png'].includes(candidate) ? candidate : 'jpg';
+    const ext = ['jpg', 'jpeg', 'heic', 'png'].includes(candidate)
+      ? candidate
+      : 'jpg';
     counter += 1;
     const destination =
-      dir + '/' + Date.now() + '-' + counter + '-' +
-      Math.random().toString(36).slice(2, 8) + '.' + ext;
+      dir +
+      '/' +
+      Date.now() +
+      '-' +
+      counter +
+      '-' +
+      Math.random().toString(36).slice(2, 8) +
+      '.' +
+      ext;
     await FileSystem.mv(source, destination);
     return destination;
   } catch (error) {
@@ -101,13 +114,21 @@ async function scorePhoto(path: string): Promise<number> {
   let image: Image | null = null;
   let resized: Image | null = null;
   try {
-    const {loadImage} = require('react-native-nitro-image') as ImageModule;
-    image = await loadImage({filePath: path});
+    const { loadImage } = require('react-native-nitro-image') as ImageModule;
+    image = await loadImage({ filePath: path });
     const width = 128;
-    const height = Math.max(3, Math.round((width * image.height) / Math.max(1, image.width)));
+    const height = Math.max(
+      3,
+      Math.round((width * image.height) / Math.max(1, image.width)),
+    );
     resized = await image.resizeAsync(width, height);
     const raw = await resized.toRawPixelDataAsync();
-    return sharpnessOfPixels(raw.buffer, raw.width, raw.height, raw.pixelFormat);
+    return sharpnessOfPixels(
+      raw.buffer,
+      raw.width,
+      raw.height,
+      raw.pixelFormat,
+    );
   } catch {
     return -1;
   } finally {
@@ -130,14 +151,14 @@ async function scorePhoto(path: string): Promise<number> {
  */
 export async function captureEvidenceBurst(
   capture: () => Promise<string>,
-  options?: {frames?: number; isCancelled?: () => boolean},
+  options?: { frames?: number; isCancelled?: () => boolean },
 ): Promise<string | null> {
   const requested = options?.frames ?? 3;
   const count = Number.isFinite(requested)
     ? Math.max(3, Math.min(5, Math.round(requested)))
     : 3;
   const cancelled = options?.isCancelled ?? (() => false);
-  const frames: {path: string; score: number}[] = [];
+  const frames: { path: string; score: number }[] = [];
   let kept: string | null = null;
 
   try {
@@ -156,7 +177,7 @@ export async function captureEvidenceBurst(
       } catch {
         continue;
       }
-      const frame = {path: stored, score: -1};
+      const frame = { path: stored, score: -1 };
       frames.push(frame);
       if (cancelled()) return null;
       frame.score = await scorePhoto(stored);
@@ -176,6 +197,13 @@ export async function captureEvidenceBurst(
     for (const frame of frames) {
       if (frame.path !== kept) await removeFile(frame.path);
     }
+  }
+}
+
+export async function removeEvidencePhoto(path: string): Promise<void> {
+  const clean = cleanPath(path);
+  if (clean.startsWith(evidenceCacheDir() + '/')) {
+    await removeFile(clean);
   }
 }
 

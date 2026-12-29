@@ -11,6 +11,7 @@ import React, {
 } from 'react';
 import {
   Animated,
+  AppState,
   Modal,
   Pressable,
   ScrollView,
@@ -67,6 +68,12 @@ import {
   type OpticalSensitivity,
 } from '../services/opticalQuality';
 import type {EvidencePhoto} from '../types';
+import {
+  captureEvidenceBurst,
+  clearEvidenceCache,
+  removeEvidencePhoto,
+} from '../services/evidenceCapture';
+import {EvidenceBatchSheet} from '../components/EvidenceBatchSheet';
 import {BrandLogo} from '../components/BrandLogo';
 
 const ANALYSIS_WIDTH = 180;
@@ -419,12 +426,16 @@ function distance(
 export function CameraAssistScreen({
   onPhoto,
   onDone,
+  photos,
+  onDiscardPhotos,
   modeSwitcher,
   quickMode = false,
   doneLabel = 'Next: Physical Check',
 }: {
   onPhoto: (photo: EvidencePhoto) => void;
   onDone: () => void;
+  photos?: EvidencePhoto[];
+  onDiscardPhotos?: () => void;
   /** Guided / Quick sweep mode switcher, shown under the scanner top bar. */
   modeSwitcher?: ReactNode;
   /** True while the sweep is in Quick Camera Check mode. */
@@ -483,6 +494,20 @@ export function CameraAssistScreen({
   const [state, setState] =
     useState<StableOpticalState>(emptyStable());
   const [capturing, setCapturing] = useState(false);
+  const [batchPhotos, setBatchPhotos] = useState<EvidencePhoto[]>([]);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const captureBusyRef = useRef(false);
+  const autoCaptureArmedRef = useRef(true);
+  const waitForUnlockRef = useRef(false);
+  const captureMountedRef = useRef(true);
+  const displayedPhotos = photos ?? batchPhotos;
+
+  useEffect(() => {
+    captureMountedRef.current = true;
+    return () => {
+      captureMountedRef.current = false;
+    };
+  }, []);
   const [message, setMessage] = useState('');
   const [infoOpen, setInfoOpen] = useState(false);
   const [panningTooFast, setPanningTooFast] =
@@ -1414,47 +1439,81 @@ export function CameraAssistScreen({
   };
 
   const capture = async () => {
-    if (capturing) return;
+    if (captureBusyRef.current) return;
 
+    captureBusyRef.current = true;
+    autoCaptureArmedRef.current = false;
+    waitForUnlockRef.current = false;
     setCapturing(true);
     setMessage('');
 
     try {
-      const path = await cameraRef.current?.capture();
-
-      if (!path) {
-        throw new Error('Camera capture was unavailable.');
-      }
-
-      const createdAt = new Date().toISOString();
-
-      onPhoto({
-        path,
-        createdAt,
-      });
-
-      if (state.visible && state.candidate) {
-        console.log(
-          `[SWEEPER][OPTICAL] evidence-captured mode=${mode} score=${state.averageScore.toFixed(
-            2,
-          )} streak=${state.streak} circularity=${state.candidate.circularity.toFixed(
-            2,
-          )}`,
-        );
-        setMessage('Saved with the optical clue visible.');
-      } else {
-        setMessage('Photo saved.');
-      }
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : 'Could not save the photo.',
+      const path = await captureEvidenceBurst(
+        async () => {
+          const camera = cameraRef.current;
+          if (!camera) {
+            throw new Error('Camera capture was unavailable.');
+          }
+          return camera.capture();
+        },
+        {
+          frames: 3,
+          isCancelled: () => !captureMountedRef.current,
+        },
       );
+
+      if (!path) return;
+
+      if (!captureMountedRef.current) {
+        await removeEvidencePhoto(path);
+        return;
+      }
+
+      const photo: EvidencePhoto = {
+        path,
+        createdAt: new Date().toISOString(),
+      };
+      onPhoto(photo);
+      setBatchPhotos(current => [...current, photo]);
+      Vibration.vibrate(20);
+      setBatchOpen(true);
+    } catch {
+      if (captureMountedRef.current) {
+        setMessage('Could not take a photo. Try again.');
+      }
     } finally {
-      setCapturing(false);
+      captureBusyRef.current = false;
+      if (captureMountedRef.current) {
+        setCapturing(false);
+      }
     }
   };
+
+  const captureRef = useRef(capture);
+  captureRef.current = capture;
+
+  useEffect(() => {
+    if (waitForUnlockRef.current) {
+      if (!state.strong) {
+        waitForUnlockRef.current = false;
+        autoCaptureArmedRef.current = true;
+      }
+      return;
+    }
+    if (
+      hasPermission &&
+      state.strong &&
+      state.visible &&
+      !state.held &&
+      autoCaptureArmedRef.current &&
+      !captureBusyRef.current &&
+      !batchOpen &&
+      !infoOpen &&
+      (AppState.currentState == null || AppState.currentState === 'active')
+    ) {
+      void captureRef.current();
+    }
+  }, [state, hasPermission, batchOpen, infoOpen]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -2022,6 +2081,21 @@ export function CameraAssistScreen({
             ]}>
             {statusTitle}
           </Text>
+          {displayedPhotos.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View captured photos"
+              onPress={() => setBatchOpen(true)}
+              disabled={capturing}
+              hitSlop={8}
+              style={{marginLeft: 'auto', minHeight: 32, justifyContent: 'center'}}>
+              <Text style={{color: '#f5f7fa', fontSize: 14, fontWeight: '600'}}>
+                {displayedPhotos.length === 1
+                  ? '1 photo'
+                  : displayedPhotos.length + ' photos'}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <View style={styles.toolRow}>
@@ -2222,6 +2296,32 @@ export function CameraAssistScreen({
           </View>
         </Modal>
       </View>
+      <EvidenceBatchSheet
+        visible={batchOpen}
+        photos={displayedPhotos}
+        onCaptureAnother={() => {
+          setBatchOpen(false);
+          setMessage('Aim at the next spot.');
+          if (state.strong) {
+            waitForUnlockRef.current = true;
+            autoCaptureArmedRef.current = false;
+          } else {
+            autoCaptureArmedRef.current = true;
+          }
+        }}
+        onDone={() => setBatchOpen(false)}
+        onDiscard={async () => {
+          if (captureBusyRef.current) {
+            throw new Error('A capture is still in progress.');
+          }
+          await clearEvidenceCache();
+          if (!captureMountedRef.current) return;
+          setBatchPhotos([]);
+          onDiscardPhotos?.();
+          setBatchOpen(false);
+          setMessage('');
+        }}
+      />
     </View>
   );
 }
