@@ -29,24 +29,6 @@ const ssdpCameraHints = [
   'ezviz',
 ];
 const embeddedPorts = new Set([8000, 8080, 8899]);
-const cameraNameHints = [
-  'camera',
-  'cam',
-  'ipc',
-  'ipcam',
-  'wyze',
-  'arlo',
-  'ring',
-  'eufy',
-  'hikvision',
-  'dahua',
-  'reolink',
-  'amcrest',
-  'ezviz',
-  'foscam',
-  'nest cam',
-];
-
 export function calculateRisk(session: SweepSession): RiskResult {
   let score = 0;
   const reasons: string[] = [];
