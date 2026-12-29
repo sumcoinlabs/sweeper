@@ -291,3 +291,30 @@ export async function submitSweep(
     photosKeptOnDevice: session.photos.length,
   };
 }
+
+export async function uploadReportPhoto(
+  reportId: string,
+  photo: {uri: string; mimeType: string; fileName: string},
+): Promise<{stored: boolean; photo_id?: string}> {
+  if (!reportId) {
+    throw new Error('reportId is required.');
+  }
+  const formData = new FormData();
+  formData.append('photo', {
+    uri: photo.uri,
+    type: photo.mimeType,
+    name: photo.fileName,
+  });
+
+  const url = REPORTS_URL + '/' + reportId + '/photos';
+  const response = await fetch(url, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Upload failed with status ${response.status}`);
+  }
+
+  return (await readJson(response)) as {stored: boolean; photo_id?: string};
+}
