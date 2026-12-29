@@ -2,10 +2,8 @@
 import type {ReactNode} from 'react';
 import React, {useMemo, useState} from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -35,7 +33,6 @@ import {
   classifyNetworkConfidence,
   explainNetworkScanFailure,
 } from '../services/cameraClassification';
-import {guidedStepForScreen} from '../services/guidedSweep';
 
 function isIpv4(value: string): boolean {
   return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(value);
@@ -88,50 +85,6 @@ function confidenceLabel(assessment: NetworkAssessment): string {
   }
 }
 
-function buildExport(devices: NetworkDevice[]): string {
-  const ipv4Devices = devices.filter(device => isIpv4(device.ip));
-  const cautions = devices.filter(
-    device => assessmentFor(device).backendReview,
-  );
-
-  const lines = [
-    'SAFETEED WI-FI FINDINGS',
-    `Generated: ${new Date().toISOString()}`,
-    '',
-    `Network hosts discovered: ${ipv4Devices.length || devices.length}`,
-    `Camera/video findings: ${cautions.length}`,
-    '',
-    'IMPORTANT',
-    'A network camera/video finding does not prove a hidden camera or improper recording. Physical context and additional evidence are required before reporting a property as a threat.',
-  ];
-
-  cautions.forEach((device, index) => {
-    const assessment = assessmentFor(device);
-
-    lines.push(
-      '',
-      `FINDING ${index + 1}`,
-      assessment.userTitle,
-      `Evidence strength: ${confidenceLabel(assessment)}`,
-      assessment.userSummary,
-      `Evidence codes: ${assessment.evidenceCodes.join(', ') || 'none'}`,
-      '',
-      'Technical evidence for support/backend review:',
-      `Address: ${device.ip}`,
-      `Open tested ports: ${device.openPorts.join(', ') || 'none'}`,
-      `Detected by: ${device.discoverySources?.join(', ') || 'unknown'}`,
-    );
-
-    device.fingerprints?.forEach(fingerprint => {
-      lines.push(
-        `${fingerprint.protocol.toUpperCase()} ${fingerprint.port}: ${fingerprint.summary}`,
-      );
-    });
-  });
-
-  return lines.join('\n');
-}
-
 export function NetworkScreen({
   initial,
   onContinue,
@@ -154,6 +107,7 @@ export function NetworkScreen({
   const [attempted, setAttempted] = useState(initial.length > 0);
   const [multicastReport, setMulticastReport] =
     useState<MdnsMulticastReport | null>(null);
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
   const cautions = useMemo(
     () => devices.filter(device => assessmentFor(device).backendReview),
@@ -244,19 +198,7 @@ export function NetworkScreen({
     }
   };
 
-  const exportFindings = async () => {
-    try {
-      await Share.share({
-        title: 'Safeteed Wi-Fi findings',
-        message: buildExport(devices),
-      });
-    } catch (e) {
-      Alert.alert(
-        'Could not export findings',
-        e instanceof Error ? e.message : String(e),
-      );
-    }
-  };
+
 
   return (
     <Screen>
@@ -266,12 +208,8 @@ export function NetworkScreen({
         {modeSwitcher}
         <Text style={styles.journey}>Step 1 of 4 · Wi-Fi</Text>
         <Title>Wi-Fi check</Title>
-        <Body>{guidedStepForScreen('network').title}</Body>
-
-        <Body>
-          Safeteed checks the local network for devices and behavior commonly
-          associated with cameras and video-security equipment.
-        </Body>
+        <Body>Look for cameras on this Wi-Fi.</Body>
+        <Body>Bluetooth is next, to spot nearby wireless devices.</Body>
 
         <PrimaryButton
           title={attempted ? 'CHECK AGAIN' : 'CHECK WI-FI'}
@@ -363,32 +301,21 @@ export function NetworkScreen({
                         : styles.clearHeading
                     }>
                     {cautions.length > 0
-                      ? `${cautions.length} possible camera/video device${
-                          cautions.length === 1 ? '' : 's'
-                        }`
-                      : 'No camera-specific Wi-Fi findings'}
+                      ? `${cautions.length} device(s) worth a closer look`
+                      : 'Nothing camera-like found on this Wi-Fi'}
                   </Text>
 
                   <Text style={styles.context}>
-                    {cautions.length > 0
-                      ? 'Safeteed found network behavior that deserves a closer physical check.'
-                      : 'No discovered device produced camera-specific network evidence in this pass.'}
+                    Keep going: Bluetooth is next, then the camera check.
                   </Text>
                 </View>
               </View>
             </Card>
 
-            {multicastReport && multicastReport.status !== 'not_run' ? (
-              <Card>
-                <Subtitle>Multicast DNS-SD</Subtitle>
-                <Body>{multicastReport.note}</Body>
-              </Card>
-            ) : null}
-
             <View style={styles.stats}>
               <StatTile
-                value={checkedCount}
-                label="network devices discovered"
+                value={devices.length}
+                label="devices found"
                 accent="#5AA8FF"
               />
               <StatTile
@@ -403,96 +330,105 @@ export function NetworkScreen({
               />
             </View>
 
-            {cautions.map((device, index) => {
-              const assessment = assessmentFor(device);
+            <Pressable
+              onPress={() => setShowTechnicalDetails(!showTechnicalDetails)}
+              accessibilityRole="button"
+              accessibilityState={{expanded: showTechnicalDetails}}
+              style={styles.technicalToggle}>
+              <Text style={styles.technicalToggleText}>
+                {showTechnicalDetails ? 'Hide' : 'Show'} Technical details
+              </Text>
+            </Pressable>
 
-              return (
-                <Card
-                  key={`wifi-caution-${device.ip}-${index}`}
-                  style={styles.cautionCard}>
-                  <Text style={styles.cautionLabel}>NETWORK VIDEO FINDING</Text>
+            {showTechnicalDetails && (
+              <>
+                {cautions.map((device, index) => {
+                  const assessment = assessmentFor(device);
 
-                  <Subtitle>{assessment.userTitle}</Subtitle>
+                  return (
+                    <Card
+                      key={`wifi-caution-${device.ip}-${index}`}
+                      style={styles.cautionCard}>
+                      <Text style={styles.cautionLabel}>NETWORK VIDEO FINDING</Text>
 
-                  <EvidenceMeter
-                    level={assessment.evidenceLevel}
-                    label={confidenceLabel(assessment)}
-                  />
+                      <Subtitle>{assessment.userTitle}</Subtitle>
 
-                  <View style={styles.simpleSection}>
-                    <Text style={styles.simpleTitle}>
-                      What Safeteed actually observed
-                    </Text>
-                    <Body>{assessment.userSummary}</Body>
-                  </View>
+                      <EvidenceMeter
+                        level={assessment.evidenceLevel}
+                        label={confidenceLabel(assessment)}
+                      />
 
-                  <View style={styles.typesBox}>
-                    <Text style={styles.simpleTitle}>
-                      Devices that can behave this way
-                    </Text>
-                    <Text style={styles.typeText}>
-                      IP security camera · doorbell camera · baby monitor ·
-                      DVR/NVR · other network video equipment
-                    </Text>
-                  </View>
+                      <View style={styles.simpleSection}>
+                        <Text style={styles.simpleTitle}>
+                          What Safeteed actually observed
+                        </Text>
+                        <Body>{assessment.userSummary}</Body>
+                      </View>
 
-                  <View style={styles.actionBox}>
-                    <Text style={styles.actionTitle}>What to do next</Text>
-                    <Body>
-                      Continue the Bluetooth, lens and physical checks. Wi-Fi
-                      can identify network-video behavior, but it cannot tell
-                      whether the device is hidden or where it is located.
-                    </Body>
-                  </View>
-                </Card>
-              );
-            })}
+                      <View style={styles.typesBox}>
+                        <Text style={styles.simpleTitle}>
+                          Devices that can behave this way
+                        </Text>
+                        <Text style={styles.typeText}>
+                          IP security camera · doorbell camera · baby monitor ·
+                          DVR/NVR · other network video equipment
+                        </Text>
+                      </View>
 
-            {devices.map((device, index) => {
-              const confidence = classifyNetworkConfidence(device);
-              if (confidence.tier !== 'suspicious_iot') return null;
-              return (
-                <Card key={'wifi-tier-' + device.ip + '-' + index}>
-                  <Text style={styles.cautionLabel}>{confidence.label}</Text>
-                  <Subtitle>{device.hostname || device.ip}</Subtitle>
-                  {confidence.why.map(reason => (
-                    <Body key={reason}>{reason}</Body>
-                  ))}
-                  <Body>{confidence.nextSteps[0]}</Body>
-                </Card>
-              );
-            })}
+                      <View style={styles.actionBox}>
+                        <Text style={styles.actionTitle}>What to do next</Text>
+                        <Body>
+                          Continue the Bluetooth, lens and physical checks. Wi-Fi
+                          can identify network-video behavior, but it cannot tell
+                          whether the device is hidden or where it is located.
+                        </Body>
+                      </View>
+                    </Card>
+                  );
+                })}
 
-            {cautions.map((device, index) => {
-              const confidence = classifyNetworkConfidence(device);
-              return (
-                <Card key={'wifi-why-' + device.ip + '-' + index}>
-                  <Text style={styles.cautionLabel}>{confidence.label}</Text>
-                  <Subtitle>Why this was flagged</Subtitle>
-                  {confidence.why.map(reason => (
-                    <Body key={reason}>{reason}</Body>
-                  ))}
-                  <Subtitle>What to do next</Subtitle>
-                  {confidence.nextSteps.map(step => (
-                    <Body key={step}>{step}</Body>
-                  ))}
-                </Card>
-              );
-            })}
+                {devices.map((device, index) => {
+                  const confidence = classifyNetworkConfidence(device);
+                  if (confidence.tier !== 'suspicious_iot') return null;
+                  return (
+                    <Card key={'wifi-tier-' + device.ip + '-' + index}>
+                      <Text style={styles.cautionLabel}>{confidence.label}</Text>
+                      <Subtitle>{device.hostname || device.ip}</Subtitle>
+                      {confidence.why.map(reason => (
+                        <Body key={reason}>{reason}</Body>
+                      ))}
+                      <Body>{confidence.nextSteps[0]}</Body>
+                    </Card>
+                  );
+                })}
 
-            <Card>
-              <Subtitle>Other devices on this Wi-Fi</Subtitle>
-              <Body>
-                {devices.filter(device => {
-                  const tier = classifyNetworkConfidence(device).tier;
-                  return tier === 'normal_device' || tier === 'unknown_host';
-                }).length}{' '}
-                device(s) showed no camera service, camera name, or camera
-                maker. Unknown does not mean suspicious.
-              </Body>
-            </Card>
+                {cautions.map((device, index) => {
+                  const confidence = classifyNetworkConfidence(device);
+                  return (
+                    <Card key={'wifi-why-' + device.ip + '-' + index}>
+                      <Text style={styles.cautionLabel}>{confidence.label}</Text>
+                      <Subtitle>Why this was flagged</Subtitle>
+                      {confidence.why.map(reason => (
+                        <Body key={reason}>{reason}</Body>
+                      ))}
+                      <Subtitle>What to do next</Subtitle>
+                      {confidence.nextSteps.map(step => (
+                        <Body key={step}>{step}</Body>
+                      ))}
+                    </Card>
+                  );
+                })}
 
-            <OnvifResults devices={devices} />
+                {multicastReport && multicastReport.status !== 'not_run' ? (
+                  <Card>
+                    <Subtitle>Multicast DNS-SD</Subtitle>
+                    <Body>{multicastReport.note}</Body>
+                  </Card>
+                ) : null}
+
+                <OnvifResults devices={devices} />
+              </>
+            )}
 
             <Card style={styles.coverageCard}>
               <Text style={styles.coverageTitle}>
@@ -506,13 +442,6 @@ export function NetworkScreen({
                   : 'Wi-Fi only sees devices on this network, so it cannot spot cameras that are offline or on a hidden network. Continue to Bluetooth, then the lens and IR check.'}
               </Body>
             </Card>
-
-            {devices.length > 0 && cautions.length > 0 ? (
-              <SecondaryButton
-                title="EXPORT FINDINGS"
-                onPress={exportFindings}
-              />
-            ) : null}
           </>
         ) : null}
 
@@ -521,16 +450,6 @@ export function NetworkScreen({
           onPress={() => onContinue(devices)}
           disabled={loading}
         />
-
-        {attempted && !loading && !error && devices.length > 0 && cautions.length === 0 ? (
-          <Pressable
-            onPress={exportFindings}
-            accessibilityRole="button"
-            accessibilityLabel="Export findings"
-            style={styles.subtleExport}>
-            <Text style={styles.subtleExportText}>Export findings</Text>
-          </Pressable>
-        ) : null}
 
         <SecondaryButton title="Back" onPress={onBack} />
       </ScrollView>
@@ -646,4 +565,15 @@ const styles = StyleSheet.create({
   actionTitle: {color: '#58D6C0', fontWeight: '900', marginBottom: 3},
   coverageCard: {backgroundColor: '#111A29', borderColor: '#2C405A'},
   coverageTitle: {color: '#9DC8FF', fontWeight: '900', marginBottom: 5},
+  technicalToggle: {
+    alignSelf: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginTop: 8,
+  },
+  technicalToggleText: {
+    color: '#58D6C0',
+    fontSize: 14,
+    fontWeight: '700',
+  },
 });

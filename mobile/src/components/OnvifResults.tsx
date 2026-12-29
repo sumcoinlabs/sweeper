@@ -33,7 +33,9 @@ function httpPort(device: NetworkDevice): number | null {
  * Plain-language cards for devices that answered ONVIF WS-Discovery or
  * confirmed an RTSP video stream (e.g. port 554).
  */
-export function OnvifResults({devices}: {devices: NetworkDevice[]}) {
+export type OnvifResultsProps = { devices: NetworkDevice[] };
+
+export function OnvifResults({devices}: OnvifResultsProps) {
   const cameraDevices = devices.filter(
     device => device.onvif || confirmedRtspPort(device) != null,
   );
