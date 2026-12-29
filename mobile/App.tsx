@@ -11,6 +11,8 @@ import {SummaryScreen} from './src/screens/SummaryScreen';
 import type {SweepSession, SweepStep} from './src/types';
 import {DEFAULT_CHECKLIST} from './src/utils/checklist';
 import {clearEvidenceCache} from './src/services/evidenceCapture';
+import {submitSweep} from './src/services/api';
+import type {EvidenceDescription} from './src/components/EvidenceBatchSheet';
 import {FirstRunTutorial} from './src/components/FirstRunTutorial';
 import {SweepModeSwitcher} from './src/components/SweepModeSwitcher';
 import {ConsentGate, useConsent} from './src/components/ConsentGate';
@@ -63,6 +65,38 @@ export default function App() {
   useEffect(() => {
     void clearEvidenceCache().catch(() => undefined);
   }, []);
+
+  const submitEvidenceFromCamera = async (details: EvidenceDescription) => {
+    if (!confirmed16Plus) {
+      throw new Error('Check "I am 16 or older" on the home screen to submit reports.');
+    }
+    const description = [
+      'Where: ' + details.spot,
+      'Looked like: ' + details.look,
+      'Room: ' + details.room,
+      details.note.trim(),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const notes = [session.notes, description].filter(Boolean).join('\n');
+    const payload = {...session, notes};
+    const result = await submitSweep(payload);
+    setSession(current => ({...current, notes}));
+    const kept = result.photosKeptOnDevice;
+    if (payload.photos.length > 0 && kept === 0) {
+      try {
+        await clearEvidenceCache();
+        setSession(current => ({...current, photos: []}));
+      } catch {
+        // Submitted; cache can be cleared with a new sweep.
+      }
+    }
+    const photoNote =
+      payload.photos.length > 0 && kept > 0
+        ? ' Your photo' + (kept === 1 ? '' : 's') + ' stayed on this device.'
+        : '';
+    return 'Submitted to Safeteed for review.' + photoNote;
+  };
 
   const restart = () => {
     void clearEvidenceCache().catch(() => undefined);
@@ -192,6 +226,8 @@ export default function App() {
           onPhoto={photo => setSession(current => ({...current, photos: [...current.photos, photo]}))}
           photos={session.photos}
           onDiscardPhotos={() => setSession(current => ({...current, photos: []}))}
+          onSubmitEvidence={submitEvidenceFromCamera}
+          canSubmitReports={confirmed16Plus}
           onDone={leaveCamera}
         />
       )}

@@ -831,65 +831,89 @@ export async function scanLocalNetwork(
     foundServices: 0,
   });
 
+  // Fingerprint HTTP/RTSP ports in parallel (bounded concurrency) with an overall deadline.
+  const FINGERPRINT_CONCURRENCY = 8;
+  const FINGERPRINT_DEADLINE_MS = 4000;
+
+  const fingerprintJobs: Array<() => Promise<void>> = [];
   for (const device of fingerprintCandidates) {
     for (const port of device.openPorts) {
       if (RTSP_PORTS.has(port)) {
-        // Retry OPTIONS, then DESCRIBE. A valid RTSP status line is a
-        // primary IP-camera indicator even when OPTIONS is refused.
-        const rtspProbe = await probeRtspWithDescribeFallback(
-          (payload, timeoutMs) =>
-            exchangeTcp(device.ip, port, payload, timeoutMs),
-          device.ip,
-          port,
-        );
-        const response = rtspProbe.response;
-
-        const fingerprint = rtspFingerprint(port, response);
-        if (fingerprint) {
-          device.fingerprints.push(fingerprint);
-          console.log(
-            `[SWEEPER][WIFI][FINGERPRINT][RTSP] ip=${
-              device.ip
-            } port=${port} confirmed=${
-              fingerprint.confirmed ? 'yes' : 'no'
-            } summary=${fingerprint.summary}`,
+        fingerprintJobs.push(async () => {
+          // Retry OPTIONS, then DESCRIBE. A valid RTSP status line is a
+          // primary IP-camera indicator even when OPTIONS is refused.
+          const rtspProbe = await probeRtspWithDescribeFallback(
+            (payload, timeoutMs) =>
+              exchangeTcp(device.ip, port, payload, timeoutMs),
+            device.ip,
+            port,
           );
-        }
+          const fingerprint = rtspFingerprint(port, rtspProbe.response);
+          if (fingerprint) {
+            device.fingerprints.push(fingerprint);
+          }
+        });
       }
-
       if (HTTP_PORTS.has(port)) {
-        const response = await exchangeTcp(
-          device.ip,
-          port,
-          `GET / HTTP/1.1\r\nHost: ${device.ip}\r\nUser-Agent: Sweeper/0.1\r\nAccept: text/html,*/*;q=0.5\r\nConnection: close\r\n\r\n`,
-          900,
-        );
-
-        const fingerprint = httpFingerprint(port, response);
-        if (fingerprint) {
-          device.fingerprints.push(fingerprint);
-          console.log(
-            `[SWEEPER][WIFI][FINGERPRINT][HTTP] ip=${
-              device.ip
-            } port=${port} cameraHint=${
-              fingerprint.cameraHint ? 'yes' : 'no'
-            } summary=${fingerprint.summary}`,
+        fingerprintJobs.push(async () => {
+          const response = await exchangeTcp(
+            device.ip,
+            port,
+            `GET / HTTP/1.1\r\nHost: ${device.ip}\r\nUser-Agent: Sweeper/0.1\r\nAccept: text/html,*/*;q=0.5\r\nConnection: close\r\n\r\n`,
+            900,
           );
-        }
+          const fingerprint = httpFingerprint(port, response);
+          if (fingerprint) {
+            device.fingerprints.push(fingerprint);
+          }
+        });
       }
     }
-
-    fingerprintCompleted += 1;
-
-    onProgress?.({
-      phase: 'fingerprint',
-      completed: fingerprintCompleted,
-      total: fingerprintCandidates.length || 1,
-      foundHosts: devices.size,
-      foundServices: device.fingerprints.length,
-    });
   }
 
+  let fingerprintDeadlineHit = false;
+  const runFingerprintPool = async () => {
+    let next = 0;
+    const worker = async () => {
+      while (!fingerprintDeadlineHit && next < fingerprintJobs.length) {
+        const job = fingerprintJobs[next];
+        next += 1;
+        try {
+          await job();
+        } catch {
+          // Keep partial results.
+        }
+        fingerprintCompleted += 1;
+        onProgress?.({
+          phase: 'fingerprint',
+          completed: Math.min(fingerprintCompleted, fingerprintJobs.length),
+          total: fingerprintJobs.length || 1,
+          foundHosts: devices.size,
+          foundServices: 0,
+        });
+      }
+    };
+    await Promise.all(
+      Array.from(
+        {length: Math.min(FINGERPRINT_CONCURRENCY, fingerprintJobs.length)},
+        () => worker(),
+      ),
+    );
+  };
+
+  let fingerprintTimer: ReturnType<typeof setTimeout> | undefined;
+  const fingerprintDeadline = new Promise<void>(resolve => {
+    fingerprintTimer = setTimeout(() => {
+      fingerprintDeadlineHit = true;
+      resolve();
+    }, FINGERPRINT_DEADLINE_MS);
+  });
+  await Promise.race([runFingerprintPool(), fingerprintDeadline]);
+  if (fingerprintTimer) {
+    clearTimeout(fingerprintTimer);
+  }
+
+  // Both promises catch internally; allSettled is a second safety net.
   // Both promises catch internally; allSettled is a second safety net.
   await Promise.allSettled([mdnsPromise, ssdpPromise]);
 

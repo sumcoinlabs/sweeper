@@ -2,10 +2,8 @@
 import type {ReactNode} from 'react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -28,7 +26,7 @@ import {
   cancelBluetoothScan,
   scanBluetooth,
 } from '../services/bluetoothScanner';
-import {guidedStepForScreen} from '../services/guidedSweep';
+
 import type {
   BleDeviceFinding,
   BleProximity,
@@ -79,59 +77,6 @@ function uniqueRecognizedLabels(devices: BleDeviceFinding[]): string[] {
   ].slice(0, 8);
 }
 
-function buildExport(devices: BleDeviceFinding[]): string {
-  const cautions = devices.filter(
-    device => device.assessment.backendReview,
-  );
-  const recognized = uniqueRecognizedLabels(devices);
-  const unclassified = devices.filter(
-    device =>
-      !device.assessment.backendReview &&
-      !isRecognizedNormal(device),
-  ).length;
-
-  const lines = [
-    'SAFETEED BLUETOOTH FINDINGS',
-    `Generated: ${new Date().toISOString()}`,
-    '',
-    `Bluetooth advertisers heard: ${devices.length}`,
-    `Camera/security cautions: ${cautions.length}`,
-    `Recognized common device types: ${recognized.length}`,
-    `Other/unclassified advertisers: ${unclassified}`,
-    '',
-    recognized.length
-      ? `Recognized nearby: ${recognized.join(', ')}`
-      : 'Recognized nearby: none',
-    '',
-    'IMPORTANT',
-    'Bluetooth scanning detects nearby BLE peripherals that are advertising during the scan. It cannot guarantee detection of every physical Bluetooth device, and Bluetooth evidence alone does not prove a hidden camera.',
-  ];
-
-  cautions.forEach((device, index) => {
-    lines.push(
-      '',
-      `FINDING ${index + 1}`,
-      device.assessment.userTitle,
-      `Evidence: ${evidenceLabel(device)}`,
-      `Approximate proximity: ${proximityLabel(device.proximity)}`,
-      device.assessment.userSummary,
-      `Evidence codes: ${
-        device.assessment.evidenceCodes.join(', ') || 'none'
-      }`,
-      '',
-      'Technical evidence for support/backend review:',
-      `Samples: ${device.sightings}`,
-      `Median RSSI: ${device.rssi ?? 'n/a'}`,
-      `Average RSSI: ${device.averageRssi ?? 'n/a'}`,
-      `Strongest valid RSSI: ${device.strongestRssi ?? 'n/a'}`,
-      `Service UUIDs: ${device.serviceUUIDs.join(', ') || 'none'}`,
-      `Service-data UUIDs: ${device.serviceDataUUIDs.join(', ') || 'none'}`,
-      `Manufacturer company ID: ${device.manufacturerCompanyId || 'unknown'}`,
-    );
-  });
-
-  return lines.join('\n');
-}
 
 export function BluetoothScreen({
   initial,
@@ -177,11 +122,6 @@ export function BluetoothScreen({
 
   const recognizedLabels = useMemo(
     () => uniqueRecognizedLabels(devices),
-    [devices],
-  );
-
-  const recognizedCount = useMemo(
-    () => devices.filter(isRecognizedNormal).length,
     [devices],
   );
 
@@ -235,19 +175,6 @@ export function BluetoothScreen({
     }
   };
 
-  const exportFindings = async () => {
-    try {
-      await Share.share({
-        title: 'Safeteed Bluetooth findings',
-        message: buildExport(devices),
-      });
-    } catch (e) {
-      Alert.alert(
-        'Could not export findings',
-        e instanceof Error ? e.message : String(e),
-      );
-    }
-  };
 
   return (
     <Screen>
@@ -257,12 +184,9 @@ export function BluetoothScreen({
         {modeSwitcher}
         <Text style={styles.journey}>Step 2 of 4 · Bluetooth</Text>
         <Title>Bluetooth check</Title>
-        <Body>{guidedStepForScreen('bluetooth').title}</Body>
+        <Body>Step 2: Check for nearby Bluetooth devices.</Body>
 
-        <Body>
-          Safeteed listens for nearby Bluetooth advertisers and checks the
-          identity they choose to broadcast for camera or security clues.
-        </Body>
+        <Body>Looks for nearby Bluetooth devices that could be cameras. The camera check is next.</Body>
 
         {!attempted && !loading ? (
           <PrimaryButton title="CHECK BLUETOOTH" onPress={scan} />
@@ -334,8 +258,8 @@ export function BluetoothScreen({
 
                   <Text style={styles.context}>
                     {cautions.length > 0
-                      ? 'Safeteed recognized Bluetooth information associated with camera or security equipment.'
-                      : 'Most cameras do not broadcast Bluetooth except during setup, so this scan mainly shows nearby smart devices and trackers. Next, check with the camera lens and IR.'}
+                      ? 'Safeteed found Bluetooth signals linked to camera or security equipment.'
+                      : 'Most cameras don\'t broadcast Bluetooth. The camera check is next.'}
                   </Text>
                 </View>
               </View>
@@ -348,8 +272,8 @@ export function BluetoothScreen({
                 accent="#5AA8FF"
               />
               <StatTile
-                value={recognizedCount}
-                label={recognizedCount === 1 ? 'named device' : 'named devices'}
+                value={recognizedLabels.length}
+                label={recognizedLabels.length === 1 ? 'named device' : 'named devices'}
                 accent="#58D6C0"
               />
               <StatTile
@@ -455,12 +379,7 @@ export function BluetoothScreen({
               <Text style={styles.limitTitle}>
                 What this scan can and cannot see
               </Text>
-              <Body>
-                Safeteed listens for Bluetooth Low Energy devices that are
-                advertising while this scan is running. A device that is not
-                advertising can remain invisible, which is why Bluetooth is
-                only one layer of the full sweep.
-              </Body>
+              <Body>Safeteed detects Bluetooth devices only while they're actively broadcasting, so this is just one part of the full sweep.</Body>
             </Card>
 
             {attempted && !loading ? (
@@ -470,12 +389,6 @@ export function BluetoothScreen({
                 style={styles.subtleAgain}>
                 <Text style={styles.subtleAgainText}>Scan Bluetooth again</Text>
               </Pressable>
-            ) : null}
-            {devices.length > 0 && cautions.length > 0 ? (
-              <SecondaryButton
-                title="EXPORT FINDINGS"
-                onPress={exportFindings}
-              />
             ) : null}
           </>
         ) : null}

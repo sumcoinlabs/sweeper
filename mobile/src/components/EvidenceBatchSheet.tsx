@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
   Text,
   View,
   useWindowDimensions,
@@ -13,18 +14,70 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton, palette } from './ui';
 import { saveEvidencePhotoToLibrary } from '../services/saveToPhotos';
 
+export type EvidenceDescription = {
+  spot: string;
+  look: string;
+  room: string;
+  note: string;
+};
+
+const SPOTS = ['Smoke detector', 'Outlet', 'Clock', 'Vent', 'Decor', 'Other'];
+const LOOKS = ['Lens glint', 'Red dot', 'Blue LED', 'Other'];
+const ROOMS = ['Bedroom', 'Bathroom', 'Living room', 'Kitchen', 'Office', 'Other'];
+
+function ChipGroup({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: string[];
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <View style={styles.chipGroup}>
+      <Text style={styles.chipLabel}>{label}</Text>
+      <View style={styles.chipRow}>
+        {options.map(option => {
+          const selected = option === value;
+          return (
+            <Pressable
+              key={option}
+              accessibilityRole="button"
+              accessibilityLabel={option}
+              accessibilityState={{selected}}
+              onPress={() => onChange(selected ? '' : option)}
+              style={[styles.chip, selected && styles.chipSelected]}>
+              <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                {option}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export function EvidenceBatchSheet({
   visible,
   photos,
   onCaptureAnother,
   onDone,
   onDiscard,
+  onSubmitEvidence,
+  canSubmitReports = true,
 }: {
   visible: boolean;
   photos: { path: string; createdAt: string }[];
   onCaptureAnother: () => void;
   onDone: () => void;
   onDiscard: () => Promise<void>;
+  /** Guided describe + submit. When set, the sheet offers "Submit as evidence". */
+  onSubmitEvidence?: (details: EvidenceDescription) => Promise<string>;
+  canSubmitReports?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -32,6 +85,11 @@ export function EvidenceBatchSheet({
   const busyRef = useRef(false);
   const [status, setStatus] = useState('');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [spot, setSpot] = useState('');
+  const [look, setLook] = useState('');
+  const [room, setRoom] = useState('');
+  const [note, setNote] = useState('');
+  const [submitted, setSubmitted] = useState(false);
   const savedRef = useRef<Set<string>>(new Set());
   const [savedCount, setSavedCount] = useState(0);
   const mountedRef = useRef(true);
@@ -47,8 +105,40 @@ export function EvidenceBatchSheet({
     if (!visible) {
       setStatus('');
       setConfirmDiscard(false);
+      setSubmitted(false);
+      setSpot('');
+      setLook('');
+      setRoom('');
+      setNote('');
     }
   }, [visible]);
+
+  const described = Boolean(spot && look && room);
+
+  const submitEvidence = async () => {
+    if (!onSubmitEvidence || busyRef.current || !described) return;
+    busyRef.current = true;
+    setBusy(true);
+    setStatus('');
+    try {
+      const message = await onSubmitEvidence({spot, look, room, note});
+      if (mountedRef.current) {
+        setStatus(message);
+        setSubmitted(true);
+      }
+    } catch (error) {
+      if (mountedRef.current) {
+        setStatus(
+          !canSubmitReports || (error instanceof Error && /16 or older/.test(error.message))
+            ? 'Not submitted. Check "I am 16 or older" on the home screen first. Your photos stay on this device.'
+            : 'Not submitted. Check your connection and try again. Your photos stay on this device.',
+        );
+      }
+    } finally {
+      busyRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
 
   const allSaved =
     photos.length > 0 &&
@@ -172,31 +262,64 @@ export function EvidenceBatchSheet({
               </>
             ) : (
               <>
-                <PrimaryButton
-                  title="Capture another"
-                  onPress={onCaptureAnother}
-                  disabled={busy}
-                />
-                <Action title="Done" onPress={onDone} disabled={busy} />
-                <View style={styles.secondaryRow}>
-                  <Action
-                    title={
-                      busy
-                        ? 'Saving…'
-                        : allSaved && savedCount > 0
-                        ? 'Saved to Photos'
-                        : 'Save to Photos'
-                    }
-                    onPress={save}
-                    disabled={busy || photos.length === 0 || allSaved}
-                  />
-                  <Action
-                    title="Discard"
-                    label="Discard photos"
-                    onPress={() => setConfirmDiscard(true)}
-                    disabled={busy}
-                  />
-                </View>
+                {onSubmitEvidence && !submitted ? (
+                  <>
+                    <Text style={styles.describeTitle}>Describe what you found</Text>
+                    <ChipGroup label="Where is it?" options={SPOTS} value={spot} onChange={setSpot} />
+                    <ChipGroup label="What did it look like?" options={LOOKS} value={look} onChange={setLook} />
+                    <ChipGroup label="Which room?" options={ROOMS} value={room} onChange={setRoom} />
+                    <TextInput
+                      value={note}
+                      onChangeText={setNote}
+                      placeholder="Optional note"
+                      placeholderTextColor={palette.muted}
+                      style={styles.noteInput}
+                      accessibilityLabel="Optional note"
+                    />
+                    {!canSubmitReports ? (
+                      <Text style={styles.status}>
+                        Check "I am 16 or older" on the home screen to submit reports.
+                      </Text>
+                    ) : null}
+                    <PrimaryButton
+                      title={busy ? 'Submitting…' : 'Submit as evidence'}
+                      onPress={submitEvidence}
+                      disabled={busy || !described || !canSubmitReports}
+                    />
+                  </>
+                ) : null}
+                {submitted ? (
+                  <Action title="Done" onPress={onDone} disabled={busy} />
+                ) : null}
+                {!submitted ? (
+                  <>
+                    <PrimaryButton
+                      title="Capture another"
+                      onPress={onCaptureAnother}
+                      disabled={busy}
+                    />
+                    <Action title="Done" onPress={onDone} disabled={busy} />
+                    <View style={styles.secondaryRow}>
+                      <Action
+                        title={
+                          busy
+                            ? 'Saving…'
+                            : allSaved && savedCount > 0
+                            ? 'Saved to Photos'
+                            : 'Save to Photos'
+                        }
+                        onPress={save}
+                        disabled={busy || photos.length === 0 || allSaved}
+                      />
+                      <Action
+                        title="Discard"
+                        label="Discard photos"
+                        onPress={() => setConfirmDiscard(true)}
+                        disabled={busy}
+                      />
+                    </View>
+                  </>
+                ) : null}
               </>
             )}
             {status ? (
@@ -282,4 +405,26 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   disabled: { opacity: 0.45 },
+  describeTitle: { color: palette.text, fontSize: 18, fontWeight: '700', marginTop: 4 },
+  chipGroup: { marginTop: 12 },
+  chipLabel: { color: palette.muted, fontSize: 14, marginBottom: 6 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 18,
+    backgroundColor: palette.panel2,
+  },
+  chipSelected: { backgroundColor: palette.accent },
+  chipText: { color: palette.text, fontSize: 15, fontWeight: '600' },
+  chipTextSelected: { color: '#08110f' },
+  noteInput: {
+    marginTop: 12,
+    marginBottom: 12,
+    minHeight: 44,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    color: palette.text,
+    backgroundColor: palette.panel2,
+  },
 });
