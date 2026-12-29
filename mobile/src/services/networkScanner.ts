@@ -813,93 +813,6 @@ export async function scanLocalNetwork(
     `[SWEEPER][WIFI][TCP] complete open=${openTargets.length}`,
   );
 
-  // Only probe expanded ports on hosts that already responded to ICMP or a baseline port.
-  // Previously this scanned all 254×10 targets even when no host was live.
-  const liveHosts = new Set(
-    [...devices.values()].filter(
-      d => d.icmpResponsive || d.openPorts.length > 0,
-    ).map(d => d.ip),
-  );
-
-  const taskMap2 = new Map<string, Task>();
-
-  const addTask2 = (host: string, port: number, timeoutMs: number) => {
-    if (host === ip) return;
-    taskMap2.set(`${host}:${port}`, {host, port, timeoutMs});
-  };
-
-  for (let host = 1; host <= 254; host += 1) {
-    const candidate = `${prefix}.${host}`;
-    if (!liveHosts.has(candidate)) {
-      // Non-live hosts: only probe baseline ports.
-      for (const port of BASELINE_PORTS) {
-        addTask2(candidate, port, NETWORK_PROBE_TIMEOUT_MS);
-      }
-    } else {
-      // Live hosts: baseline + expanded.
-      for (const port of BASELINE_PORTS) {
-        addTask2(candidate, port, NETWORK_PROBE_TIMEOUT_MS);
-      }
-      for (const port of EXPANDED_LIVE_HOST_PORTS) {
-        addTask2(
-          candidate,
-          port,
-          Math.max(NETWORK_PROBE_TIMEOUT_MS, 420),
-        );
-      }
-    }
-  }
-
-  const tasks2 = [...taskMap2.values()];
-  const targetStrings2 = tasks2.map(
-    task => `${task.host}:${task.port}`,
-  );
-
-  console.log(
-    `[SWEEPER][WIFI][TCP] starting probes=${targetStrings2.length} icmpHosts=${icmpHosts.length}`,
-  );
-
-  onProgress?.({
-    phase: 'tcp',
-    completed: 0,
-    total: targetStrings2.length,
-    foundHosts: devices.size,
-    foundServices: 0,
-  });
-
-  let openTargets2: Awaited<ReturnType<typeof scanTcpTargets>> = [];
-
-  try {
-    openTargets2 = await scanTcpTargets(
-      targetStrings2,
-      400,
-    );
-  } catch (error) {
-    console.warn(`[SWEEPER][WIFI][TCP] unavailable: ${errorMessage(error)}`);
-  }
-
-  for (const result of openTargets2) {
-    const device = getDevice(result.ip, result.ip);
-    device.openPorts.push(result.port);
-    addSource(device.discoverySources, 'tcp');
-
-    console.log(
-      `[SWEEPER][WIFI][TCP] ${result.ip}:${result.port} open`,
-    );
-  }
-
-  onProgress?.({
-    phase: 'tcp',
-    completed: targetStrings2.length,
-    total: targetStrings2.length,
-    foundHosts: devices.size,
-    foundServices: openTargets2.length,
-  });
-
-  console.log(
-    `[SWEEPER][WIFI][TCP] complete open=${openTargets2.length}`,
-  );
-
   const fingerprintCandidates = [...devices.values()].filter(
     device =>
       isIpv4(device.ip) &&
@@ -918,91 +831,89 @@ export async function scanLocalNetwork(
     foundServices: 0,
   });
 
-  // Run per-device/per-port fingerprinting in parallel with concurrency limit and a global deadline.
-  const CONCURRENCY_LIMIT = 8;
+  // Fingerprint HTTP/RTSP ports in parallel (bounded concurrency) with an overall deadline.
+  const FINGERPRINT_CONCURRENCY = 8;
   const FINGERPRINT_DEADLINE_MS = 4000;
 
-  async function runFingerprints() {
-    const deadline = Date.now() + FINGERPRINT_DEADLINE_MS;
-    let inFlight = 0;
-
-    for (const device of fingerprintCandidates) {
-      if (Date.now() >= deadline) break;
-
-      const portTasks = device.openPorts.filter(
-        port => HTTP_PORTS.has(port) || RTSP_PORTS.has(port),
-      );
-
-      const promises = portTasks.map(async (port) => {
-        if (Date.now() >= deadline) return;
-        inFlight += 1;
-
-        try {
-          if (RTSP_PORTS.has(port)) {
-            const rtspProbe = await probeRtspWithDescribeFallback(
-              (payload, timeoutMs) =>
-                exchangeTcp(device.ip, port, payload, timeoutMs),
-              device.ip,
-              port,
-            );
-            const fingerprint = rtspFingerprint(port, rtspProbe.response);
-            if (fingerprint) {
-              device.fingerprints.push(fingerprint);
-              console.log(
-                `[SWEEPER][WIFI][FINGERPRINT][RTSP] ip=${
-                  device.ip
-                } port=${port} confirmed=${
-                  fingerprint.confirmed ? 'yes' : 'no'
-                } summary=${fingerprint.summary}`,
-              );
-            }
+  const fingerprintJobs: Array<() => Promise<void>> = [];
+  for (const device of fingerprintCandidates) {
+    for (const port of device.openPorts) {
+      if (RTSP_PORTS.has(port)) {
+        fingerprintJobs.push(async () => {
+          // Retry OPTIONS, then DESCRIBE. A valid RTSP status line is a
+          // primary IP-camera indicator even when OPTIONS is refused.
+          const rtspProbe = await probeRtspWithDescribeFallback(
+            (payload, timeoutMs) =>
+              exchangeTcp(device.ip, port, payload, timeoutMs),
+            device.ip,
+            port,
+          );
+          const fingerprint = rtspFingerprint(port, rtspProbe.response);
+          if (fingerprint) {
+            device.fingerprints.push(fingerprint);
           }
-
-          if (HTTP_PORTS.has(port)) {
-            const response = await exchangeTcp(
-              device.ip,
-              port,
-              `GET / HTTP/1.1\r\nHost: ${device.ip}\r\nUser-Agent: Sweeper/0.1\r\nAccept: text/html,*/*;q=0.5\r\nConnection: close\r\n\r\n`,
-              900,
-            );
-
-            const fingerprint = httpFingerprint(port, response);
-            if (fingerprint) {
-              device.fingerprints.push(fingerprint);
-              console.log(
-                `[SWEEPER][WIFI][FINGERPRINT][HTTP] ip=${
-                  device.ip
-                } port=${port} cameraHint=${
-                  fingerprint.cameraHint ? 'yes' : 'no'
-                } summary=${fingerprint.summary}`,
-              );
-            }
+        });
+      }
+      if (HTTP_PORTS.has(port)) {
+        fingerprintJobs.push(async () => {
+          const response = await exchangeTcp(
+            device.ip,
+            port,
+            `GET / HTTP/1.1\r\nHost: ${device.ip}\r\nUser-Agent: Sweeper/0.1\r\nAccept: text/html,*/*;q=0.5\r\nConnection: close\r\n\r\n`,
+            900,
+          );
+          const fingerprint = httpFingerprint(port, response);
+          if (fingerprint) {
+            device.fingerprints.push(fingerprint);
           }
-        } finally {
-          inFlight -= 1;
-        }
-      });
-
-      // Wait for current batch to finish before dispatching more.
-      await Promise.allSettled(promises);
-      fingerprintCompleted += 1;
-
-      onProgress?.({
-        phase: 'fingerprint',
-        completed: fingerprintCompleted,
-        total: fingerprintCandidates.length || 1,
-        foundHosts: devices.size,
-        foundServices: device.fingerprints.length,
-      });
+        });
+      }
     }
   }
 
-  // Fire fingerprinting with a deadline, don't let it block the rest of the scan.
-  const fingerprintPromise = runFingerprints().catch(() => {});
+  let fingerprintDeadlineHit = false;
+  const runFingerprintPool = async () => {
+    let next = 0;
+    const worker = async () => {
+      while (!fingerprintDeadlineHit && next < fingerprintJobs.length) {
+        const job = fingerprintJobs[next];
+        next += 1;
+        try {
+          await job();
+        } catch {
+          // Keep partial results.
+        }
+        fingerprintCompleted += 1;
+        onProgress?.({
+          phase: 'fingerprint',
+          completed: Math.min(fingerprintCompleted, fingerprintJobs.length),
+          total: fingerprintJobs.length || 1,
+          foundHosts: devices.size,
+          foundServices: 0,
+        });
+      }
+    };
+    await Promise.all(
+      Array.from(
+        {length: Math.min(FINGERPRINT_CONCURRENCY, fingerprintJobs.length)},
+        () => worker(),
+      ),
+    );
+  };
+
+  let fingerprintTimer: ReturnType<typeof setTimeout> | undefined;
+  const fingerprintDeadline = new Promise<void>(resolve => {
+    fingerprintTimer = setTimeout(() => {
+      fingerprintDeadlineHit = true;
+      resolve();
+    }, FINGERPRINT_DEADLINE_MS);
+  });
+  await Promise.race([runFingerprintPool(), fingerprintDeadline]);
+  if (fingerprintTimer) {
+    clearTimeout(fingerprintTimer);
+  }
 
   // Both promises catch internally; allSettled is a second safety net.
-  await Promise.allSettled([mdnsPromise, ssdpPromise, fingerprintPromise]);
-
   // Both promises catch internally; allSettled is a second safety net.
   await Promise.allSettled([mdnsPromise, ssdpPromise]);
 
