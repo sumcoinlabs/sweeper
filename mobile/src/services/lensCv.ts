@@ -567,7 +567,7 @@ export function analyzeOpticalBgr(
   const threshold =
     mode === 'lens'
       ? Math.min(248, Math.max(166, ambient + 70))
-      : Math.min(248, Math.max(158, ambient + (highSensitivity ? 38 : 78)));
+      : highSensitivity ? Math.min(248, Math.max(110, ambient + 38)) : Math.min(248, Math.max(158, ambient + 78));
 
   const roiLeft = Math.floor(gridWidth * 0.06);
   const roiRight = Math.ceil(gridWidth * 0.94);

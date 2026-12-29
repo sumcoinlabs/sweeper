@@ -52,7 +52,9 @@ import {
   LOCK_MEMORY_HOLD_MS,
   LOCK_MEMORY_MAX_MS,
   POSSIBLE_HOLD_MS,
-  isRapidPan,
+  lockThresholds,
+  nextRapidPanFrames,
+  RAPID_PAN_SUSTAIN_FRAMES,
   meetsStrongLockBlobArea,
   smoothReticlePosition,
 } from '../services/opticalLock';
@@ -125,6 +127,7 @@ type CameraHostHandle = {
 
 type CameraHostProps = {
   mode: OpticalMode;
+  highSensitivity: boolean;
   position: 'front' | 'back';
   torchOn: boolean;
   onAnalysis: (analysis: OpticalFrameAnalysis) => void;
@@ -140,6 +143,7 @@ const CameraHost = memo(
     function CameraHost(
       {
         mode,
+        highSensitivity,
         position,
         torchOn,
         onAnalysis,
@@ -197,7 +201,7 @@ const CameraHost = memo(
 
             // Lens V4: six analyses per second gives a sub-second warning
             // while direct Y-plane analysis remains lightweight.
-            if (now - last < 160) {
+            if (now - last < 100) {
               return;
             }
 
@@ -220,6 +224,7 @@ const CameraHost = memo(
                 yPlane.width,
                 yPlane.height,
                 yPlane.bytesPerRow,
+                highSensitivity,
               );
 
               scheduleOnRN(onAnalysis, analysis);
@@ -246,6 +251,7 @@ const CameraHost = memo(
                   ANALYSIS_WIDTH,
                   ANALYSIS_HEIGHT,
                   mode,
+                  highSensitivity,
                 );
 
                 scheduleOnRN(onAnalysis, analysis);
@@ -269,7 +275,7 @@ const CameraHost = memo(
           }
 
         },
-        [mode, onAnalysis, onPipelineIssue, resizer],
+        [mode, highSensitivity, onAnalysis, onPipelineIssue, resizer],
       );
 
       const frameOutput = useFrameOutput({
@@ -444,6 +450,7 @@ export function CameraAssistScreen({
     'none',
   );
   const holdRef = useRef<HeldOpticalState | null>(null);
+  const rapidPanFramesRef = useRef(0);
   const lockMotionRef = useRef<LockMotionState>({
     x: null,
     y: null,
@@ -565,7 +572,6 @@ export function CameraAssistScreen({
 
   const pulse = useRef(new Animated.Value(0)).current;
   const sweep = useRef(new Animated.Value(0)).current;
-  const infoAnim = useRef(new Animated.Value(0)).current;
   const modeSlide = useRef(
     new Animated.Value(0),
   ).current;
@@ -777,7 +783,7 @@ export function CameraAssistScreen({
       if (previous.candidate && inScanner.length > 0) {
         let tracked: OpticalCandidate | null = null;
         let trackedMetric = Number.POSITIVE_INFINITY;
-        const searchRadius = previous.strong ? 0.085 : 0.11;
+        const searchRadius = previous.strong ? 0.14 : 0.15;
 
         for (const option of inScanner) {
           const d = distance(previous.candidate, option);
@@ -811,7 +817,7 @@ export function CameraAssistScreen({
             : Number.POSITIVE_INFINITY;
         const sameTrack =
           previous.candidate != null &&
-          trackDistance <= (previous.strong ? 0.08 : 0.105);
+          trackDistance <= (previous.strong ? 0.14 : 0.15);
 
         if (sameTrack && previous.candidate) {
           // Adaptive smoothing: tiny detector jitter barely moves the marker,
@@ -874,7 +880,7 @@ export function CameraAssistScreen({
           lockMotionRef.current = {
             x: candidate.x,
             y: candidate.y,
-            emaMovement: 0.05,
+            emaMovement: 0,
             stableFrames: 0,
           };
         }
@@ -894,65 +900,60 @@ export function CameraAssistScreen({
       const passiveLens =
         analysis.mode === 'lens' && !torchActive;
 
+      const high = sensitivityRef.current === 'high';
+      const thresholds = lockThresholds(
+        analysis.mode,
+        torchActive,
+        sensitivityRef.current,
+      );
+
+      rapidPanFramesRef.current = candidate
+        ? nextRapidPanFrames(
+            rapidPanFramesRef.current,
+            lockMotionRef.current.emaMovement,
+            lockMotionRef.current.stableFrames,
+          )
+        : 0;
+      const rapidPan =
+        rapidPanFramesRef.current >= RAPID_PAN_SUSTAIN_FRAMES;
+
       const sizeUsable =
         candidate != null &&
         candidate.area >=
-          (analysis.mode === 'lens' ? 3 : 8) &&
+          (analysis.mode === 'lens' ? (high ? 1 : 3) : 8) &&
         candidate.area <=
-          (analysis.mode === 'lens' ? 180 : 128);
+          (analysis.mode === 'lens'
+            ? high ? 2880 : 180
+            : high ? 1120 : 128);
 
       const sceneUsable =
         candidate != null &&
         (analysis.mode === 'lens'
           ? analysis.ambient >= (passiveLens ? 6 : 4)
           : !analysis.tooBrightForIr &&
-            analysis.ambient <= 75 &&
-            candidate.colorScore >= 0.30);
+            analysis.ambient <= (high ? 110 : 75) &&
+            candidate.colorScore >= (high ? 0.25 : 0.30));
 
       const shapeUsable =
         candidate != null &&
         (analysis.mode !== 'lens' ||
-          candidate.circularity >= (passiveLens ? 0.30 : 0.24));
+          candidate.circularity >=
+            (high ? 0.22 : passiveLens ? 0.30 : 0.24));
 
       const liveVisible =
         candidate != null &&
         sizeUsable &&
         sceneUsable &&
         shapeUsable &&
-        streak >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 3
-              : 2
-            : 5) &&
-        averageScore >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 0.66
-              : 0.62
-            : 0.73);
+        streak >= thresholds.visibleStreak &&
+        averageScore >= thresholds.visibleScore;
 
       const liveStrong =
         candidate != null &&
         liveVisible &&
-        streak >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 7
-              : 5
-            : 9) &&
-        averageScore >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 0.79
-              : 0.75
-            : 0.82) &&
-        candidate.circularity >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 0.47
-              : 0.38
-            : 0.50) &&
+        streak >= thresholds.strongStreak &&
+        averageScore >= thresholds.strongScore &&
+        candidate.circularity >= thresholds.strongCircularity &&
         (analysis.mode === 'lens'
           ? meetsStrongLockBlobArea(
               candidate.area,
@@ -960,11 +961,8 @@ export function CameraAssistScreen({
               analysis.sourceHeight,
               passiveLens,
             )
-          : candidate.colorScore >= 0.40) &&
-        !isRapidPan(
-          lockMotionRef.current.emaMovement,
-          lockMotionRef.current.stableFrames,
-        );
+          : candidate.colorScore >= (high ? 0.30 : 0.40)) &&
+        !rapidPan;
 
       let visible = liveVisible;
       let strong = liveStrong;
@@ -1231,12 +1229,7 @@ export function CameraAssistScreen({
       // HUD only: reuse the existing EFF rapid-pan check so the user sees
       // when the phone is moving too fast for the reticle lock to settle.
       const motionNow = lockMotionRef.current;
-      const tooFast =
-        motionNow.x != null &&
-        isRapidPan(
-          motionNow.emaMovement,
-          motionNow.stableFrames,
-        );
+      const tooFast = motionNow.x != null && rapidPan;
       setPanningTooFast(current =>
         current === tooFast ? current : tooFast,
       );
@@ -1613,6 +1606,7 @@ export function CameraAssistScreen({
       <CameraHost
         ref={cameraRef}
         mode={mode}
+        highSensitivity={sensitivity === 'high'}
         position={position}
         torchOn={torchOn}
         onAnalysis={onAnalysis}
@@ -1755,7 +1749,15 @@ export function CameraAssistScreen({
         </Text>
       </Animated.View>
 
-      <View style={styles.scannerWrap}>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.scannerWrap,
+          {
+            top: scannerCenterY,
+            transform: [{scale: scannerScale}],
+          },
+        ]}>
         <Animated.View
           style={[
             styles.outerRing,
