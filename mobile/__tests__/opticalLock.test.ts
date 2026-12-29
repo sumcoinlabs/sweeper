@@ -5,6 +5,7 @@ import {
   isRapidPan,
   meetsStrongLockBlobArea,
   normalizedLensBlobArea,
+  nextRapidPanFrames,
   smoothReticlePosition,
 } from '../src/services/opticalLock';
 
@@ -46,10 +47,15 @@ describe('scaled strong-lock blob area', () => {
 
 describe('motion steadiness', () => {
   it('treats rapid frame-to-frame movement as a pan and ignores steady frames', () => {
-    expect(isRapidPan(0.08, 0)).toBe(true);
-    expect(isRapidPan(0.05, 2)).toBe(true);
+    expect(isRapidPan(0.08, 0)).toBe(false);
+    expect(isRapidPan(0.05, 2)).toBe(false);
+    expect(isRapidPan(0.15, 0)).toBe(true);
+    expect(isRapidPan(0.15, 2)).toBe(true);
     expect(isRapidPan(0.05, 4)).toBe(false);
     expect(isRapidPan(0.012, 0)).toBe(false);
     expect(isRapidPan(Number.NaN, 0)).toBe(false);
+    expect(nextRapidPanFrames(0, 0.15, 0)).toBe(1);
+    expect(nextRapidPanFrames(2, 0.15, 0)).toBe(3);
+    expect(nextRapidPanFrames(3, 0.05, 0)).toBe(0);
   });
 });
