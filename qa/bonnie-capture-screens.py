@@ -44,9 +44,34 @@ def shell(cmd, timeout=40):
 
 
 def dump():
-    for _ in range(3):
-        shell("uiautomator dump /sdcard/bonnie_ui.xml", timeout=30)
-        xml = shell("cat /sdcard/bonnie_ui.xml", timeout=20)
+    """Dump the current UI hierarchy via uiautomator.
+
+    Returns an ElementTree root or None on failure.
+    """
+    for attempt in range(5):
+        # Remove stale dump before each attempt
+        subprocess.run(["adb", "shell", "rm", "-f", "/sdcard/bonnie_ui.xml"],
+                       capture_output=True, timeout=10)
+        r = subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/bonnie_ui.xml"],
+                           capture_output=True, text=True, timeout=30)
+        out = r.stdout.strip()
+        failed = False
+        if r.returncode != 0:
+            failed = True
+        elif "ERROR" in out or "already registered" in out:
+            failed = True
+
+        if failed:
+            # Recover stuck uiautomator
+            subprocess.run(["adb", "shell", "pkill", "-f", "uiautomator"],
+                           capture_output=True, timeout=10)
+            time.sleep(2)
+            continue
+
+        # Verify the file exists after dump
+        cat_r = subprocess.run(["adb", "shell", "cat", "/sdcard/bonnie_ui.xml"],
+                               capture_output=True, text=True, timeout=20)
+        xml = cat_r.stdout
         i = xml.find("<?xml")
         if i < 0:
             i = xml.find("<hierarchy")
