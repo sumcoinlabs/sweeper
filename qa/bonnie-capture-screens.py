@@ -44,9 +44,34 @@ def shell(cmd, timeout=40):
 
 
 def dump():
-    for _ in range(3):
-        shell("uiautomator dump /sdcard/bonnie_ui.xml", timeout=30)
-        xml = shell("cat /sdcard/bonnie_ui.xml", timeout=20)
+    """Dump the current UI hierarchy via uiautomator.
+
+    Returns an ElementTree root or None on failure.
+    """
+    for attempt in range(5):
+        # Remove stale dump before each attempt
+        subprocess.run(["adb", "shell", "rm", "-f", "/sdcard/bonnie_ui.xml"],
+                       capture_output=True, timeout=10)
+        r = subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/bonnie_ui.xml"],
+                           capture_output=True, text=True, timeout=30)
+        out = (r.stdout + ' ' + r.stderr).strip()
+        failed = False
+        if r.returncode != 0 or "Killed" in out:
+            failed = True
+        elif "ERROR" in out or "already registered" in out:
+            failed = True
+
+        if failed:
+            # Recover stuck uiautomator
+            subprocess.run(["adb", "shell", "pkill", "-f", "uiautomator"],
+                           capture_output=True, timeout=10)
+            time.sleep(2)
+            continue
+
+        # Verify the file exists after dump
+        cat_r = subprocess.run(["adb", "shell", "cat", "/sdcard/bonnie_ui.xml"],
+                               capture_output=True, text=True, timeout=20)
+        xml = cat_r.stdout
         i = xml.find("<?xml")
         if i < 0:
             i = xml.find("<hierarchy")
@@ -424,6 +449,21 @@ def main():
             note("PROBLEM: could not continue past Location (GPS accuracy gate).")
         wait_for(["CHECK WI-FI", "Next: Bluetooth Check", "Wi-Fi", "network"], "network", 25)
         capture("04-network-scan.png", ["Bluetooth Check", "WI-FI", "network"], "network")
+        # Pre-check: if no technical details or devices found, tap CHECK WI-FI
+        root = dump()
+        if root is not None:
+            joined = " ".join(all_text(root)).lower()
+            if "technical details" not in joined and "devices found" not in joined:
+                note("Network: no results yet, tapping CHECK WI-FI and waiting.")
+                tap_text(["CHECK WI-FI"], "network-precheck")
+                t0 = time.time()
+                while time.time() - t0 < 60:
+                    time.sleep(3)
+                    root = dump()
+                    if root is not None:
+                        joined = " ".join(all_text(root)).lower()
+                        if "devices found" in joined or "technical details" in joined:
+                            break
         capture_expanded(["Show Technical details"], "04b-network-technical.png", "network")
     except Exception as e:
         note("PROBLEM network screen: %s" % e)
@@ -435,6 +475,21 @@ def main():
             note("PROBLEM: could not navigate to Bluetooth.")
         wait_for(["CHECK BLUETOOTH", "Camera Lens", "Bluetooth"], "bluetooth", 25)
         capture("05-bluetooth.png", ["Bluetooth"], "bluetooth")
+        # Pre-check: if no unnamed/named bluetooth or devices found, tap CHECK BLUETOOTH
+        root = dump()
+        if root is not None:
+            joined = " ".join(all_text(root)).lower()
+            if "unnamed" not in joined and "named" not in joined and "devices found" not in joined:
+                note("Bluetooth: no results yet, tapping CHECK BLUETOOTH and waiting.")
+                tap_text(["CHECK BLUETOOTH"], "bluetooth-precheck")
+                t0 = time.time()
+                while time.time() - t0 < 40:
+                    time.sleep(3)
+                    root = dump()
+                    if root is not None:
+                        joined = " ".join(all_text(root)).lower()
+                        if "devices found" in joined or "unnamed" in joined or "named" in joined:
+                            break
         capture_expanded(["unnamed Bluetooth signal"], "05b-bluetooth-unnamed.png", "bluetooth")
     except Exception as e:
         note("PROBLEM bluetooth screen: %s" % e)
@@ -461,8 +516,34 @@ def main():
 
     # 07 Physical checklist
     try:
-        if not tap_text(["Next: Physical Check", "Close"], "to-checklist", scrolls=4):
-            note("PROBLEM: could not leave Camera Assist toward Physical Check.")
+        # Close Tips if open (never use it as the exit)
+        root = dump()
+        if root is not None:
+            close_tips = find(root, ["Close tips"], exact=False)
+            if close_tips is not None:
+                tap_node(close_tips)
+                note("Camera: closed Tips before leaving.")
+                time.sleep(2)
+        # Try to navigate to Physical Check
+        if not tap_text(["Next: Physical Check"], "to-checklist", scrolls=4):
+            # Tap camera close control (content-desc 'Close', not 'Close tips')
+            root = dump()
+            if root is not None:
+                cam_close = None
+                for n in nodes(root):
+                    t, d = label(n)
+                    if d == "Close" and t != "Close tips":
+                        cam_close = n
+                        break
+                if cam_close is None:
+                    cam_close = find(root, ["X"], exact=True)
+                if cam_close is not None:
+                    tap_node(cam_close)
+                    note("Camera: tapped close control to exit.")
+                    time.sleep(2)
+            # Now look for physical check or Next again
+            if not tap_text(["Next: Physical Check", "Close"], "to-checklist", scrolls=4):
+                note("PROBLEM: could not leave Camera Assist toward Physical Check.")
         wait_for(["physical check", "Nothing suspicious", "CHECK 1 OF"], "checklist", 25)
         capture("07-physical-check.png", ["physical check", "Nothing suspicious"], "checklist")
     except Exception as e:
