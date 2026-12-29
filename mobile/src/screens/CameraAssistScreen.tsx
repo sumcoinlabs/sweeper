@@ -23,6 +23,7 @@ import Sound from 'react-native-sound';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Camera,
+  type CameraRef,
   useCameraDevice,
   useCameraPermission,
   useFrameOutput,
@@ -128,6 +129,10 @@ type CameraHostProps = {
   torchOn: boolean;
   onAnalysis: (analysis: OpticalFrameAnalysis) => void;
   onPipelineIssue: (message: string) => void;
+  onCameraError: (message: string) => void;
+  onTorchAvailability: (available: boolean) => void;
+  onTorchError: () => void;
+  onPreviewReady: () => void;
 };
 
 const CameraHost = memo(
@@ -139,10 +144,15 @@ const CameraHost = memo(
         torchOn,
         onAnalysis,
         onPipelineIssue,
+        onCameraError,
+        onTorchAvailability,
+        onTorchError,
+        onPreviewReady,
       },
       ref,
     ) {
       const device = useCameraDevice(position);
+      const previewCameraRef = useRef<CameraRef>(null);
 
       const photoOutput = usePhotoOutput({
         qualityPrioritization: 'balanced',
@@ -295,28 +305,71 @@ const CameraHost = memo(
         [photoOutput],
       );
 
+      useEffect(() => {
+        if (!device) {
+          onCameraError('No camera available.');
+        }
+      }, [device, onCameraError]);
+
+      useEffect(() => {
+        onTorchAvailability(
+          device?.hasTorch === true && position === 'back',
+        );
+      }, [device, position, onTorchAvailability]);
+
+      useEffect(() => {
+        if (
+          previewCameraRef.current &&
+          device?.hasTorch &&
+          position === 'back' &&
+          torchOn
+        ) {
+          previewCameraRef.current?.controller
+            ?.setTorchMode('on')
+            .catch(() => onTorchError());
+        }
+      }, [device, position, torchOn]);
+
       if (!device) {
         return null;
       }
 
       return (
-        <Camera
-          style={StyleSheet.absoluteFill}
-          device={device}
-          isActive
-          outputs={outputs}
-          torchMode={position === 'back' && torchOn ? 'on' : undefined}
-          onError={error => {
-            const message =
-              error instanceof Error
-                ? error.message
-                : String(error);
+        <View style={StyleSheet.absoluteFill} collapsable={false}>
+          <Camera
+            ref={previewCameraRef}
+            style={{flex: 1, width: '100%', height: '100%'}}
+            device={device}
+            isActive
+            outputs={outputs}
+            torchMode={!device.hasTorch ? undefined : position === 'back' && torchOn ? 'on' : 'off'}
+            resizeMode="cover"
+            onPreviewStarted={onPreviewReady}
+            onError={error => {
+              const message =
+                error instanceof Error
+                  ? error.message
+                  : String(error);
 
-            console.log(
-              `[SWEEPER][OPTICAL][CAMERA_ERROR] ${message}`,
-            );
-          }}
-        />
+              console.log(
+                `[SWEEPER][OPTICAL][CAMERA_ERROR] ${message}`,
+              );
+
+              if (
+                message.toLowerCase().includes('torch')
+              ) {
+                onTorchError();
+              } else {
+                onCameraError(
+                  'Camera unavailable. Close this screen and try again.',
+                );
+              }
+            }}
+            {...(Platform.OS === 'android'
+              ? {implementationMode: 'compatible'}
+              : {})}
+          />
+        </View>
       );
     },
   ),
@@ -395,6 +448,8 @@ export function CameraAssistScreen({
   const [position, setPosition] =
     useState<'front' | 'back'>('back');
   const [torchOn, setTorchOn] = useState(false);
+  const [torchUnavailable, setTorchUnavailable] = useState(false);
+  const [cameraError, setCameraError] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const torchOnRef = useRef(torchOn);
   const soundEnabledRef = useRef(soundEnabled);
@@ -585,6 +640,10 @@ export function CameraAssistScreen({
       useNativeDriver: true,
     }).start();
   }, [panHint, panningTooFast]);
+
+  useEffect(() => {
+    setTorchUnavailable(false);
+  }, [position]);
 
   useEffect(() => {
     const reset = emptyStable();
@@ -1293,6 +1352,31 @@ export function CameraAssistScreen({
     console.log(`[SWEEPER][OPTICAL][PIPELINE] ${issue}`);
   }, []);
 
+  const handleCameraError = useCallback(
+    (message: string) => {
+      setCameraError(message);
+    },
+    [],
+  );
+
+  const handlePreviewReady = useCallback(() => {
+    setCameraError('');
+  }, []);
+
+  const handleTorchError = useCallback(() => {
+    setTorchOn(false);
+    setTorchUnavailable(true);
+  }, []);
+
+  const handleTorchAvailability = useCallback(
+    (available: boolean) => {
+      if (available) {
+        setTorchUnavailable(false);
+      }
+    },
+    [],
+  );
+
   const selectLens = () => {
     setMode('lens');
     setPosition('back');
@@ -1503,7 +1587,21 @@ export function CameraAssistScreen({
         torchOn={torchOn}
         onAnalysis={onAnalysis}
         onPipelineIssue={onPipelineIssue}
+        onCameraError={handleCameraError}
+        onTorchAvailability={handleTorchAvailability}
+        onTorchError={handleTorchError}
+        onPreviewReady={handlePreviewReady}
       />
+
+      {cameraError ? (
+        <View
+          pointerEvents="none"
+          style={styles.cameraErrorBanner}>
+          <Text style={styles.cameraErrorText}>
+            {cameraError}
+          </Text>
+        </View>
+      ) : null}
 
       {modeSwitcher ? (
         <View
@@ -1891,15 +1989,19 @@ export function CameraAssistScreen({
             <Pressable
               onPress={() => setTorchOn(value => !value)}
               accessibilityRole="button"
+              accessibilityLabel="Toggle scan light"
+              disabled={torchUnavailable}
               style={[
                 styles.toolButton,
                 styles.toolButtonWide,
                 torchOn && styles.toolButtonOn,
               ]}>
               <Text style={styles.toolText} numberOfLines={1}>
-                {torchOn
-                  ? 'SCAN LIGHT ON'
-                  : 'TURN ON SCAN LIGHT'}
+                {torchUnavailable
+                  ? 'Scan light unavailable'
+                  : torchOn
+                    ? 'SCAN LIGHT ON'
+                    : 'TURN ON SCAN LIGHT'}
               </Text>
             </Pressable>
           ) : (
@@ -2450,6 +2552,20 @@ const styles = StyleSheet.create({
   },
   messageReserved: {
     opacity: 0,
+  },
+  cameraErrorBanner: {
+    position: 'absolute',
+    top: 62,
+    left: 12,
+    right: 12,
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  cameraErrorText: {
+    color: '#ff4d4f',
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   toolText: {
     color: '#f2f6fa',
