@@ -73,7 +73,10 @@ import {
   clearEvidenceCache,
   removeEvidencePhoto,
 } from '../services/evidenceCapture';
-import {EvidenceBatchSheet} from '../components/EvidenceBatchSheet';
+import {
+  EvidenceBatchSheet,
+  type EvidenceDescription,
+} from '../components/EvidenceBatchSheet';
 import {BrandLogo} from '../components/BrandLogo';
 
 const ANALYSIS_WIDTH = 180;
@@ -428,6 +431,8 @@ export function CameraAssistScreen({
   onDone,
   photos,
   onDiscardPhotos,
+  onSubmitEvidence,
+  canSubmitReports,
   modeSwitcher,
   quickMode = false,
   doneLabel = 'Next: Physical Check',
@@ -436,6 +441,8 @@ export function CameraAssistScreen({
   onDone: () => void;
   photos?: EvidencePhoto[];
   onDiscardPhotos?: () => void;
+  onSubmitEvidence?: (details: EvidenceDescription) => Promise<string>;
+  canSubmitReports?: boolean;
   /** Guided / Quick sweep mode switcher, shown under the scanner top bar. */
   modeSwitcher?: ReactNode;
   /** True while the sweep is in Quick Camera Check mode. */
@@ -2310,6 +2317,8 @@ export function CameraAssistScreen({
           }
         }}
         onDone={() => setBatchOpen(false)}
+        onSubmitEvidence={onSubmitEvidence}
+        canSubmitReports={canSubmitReports}
         onDiscard={async () => {
           if (captureBusyRef.current) {
             throw new Error('A capture is still in progress.');
