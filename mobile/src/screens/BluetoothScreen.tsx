@@ -2,10 +2,8 @@
 import type {ReactNode} from 'react';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -79,59 +77,6 @@ function uniqueRecognizedLabels(devices: BleDeviceFinding[]): string[] {
   ].slice(0, 8);
 }
 
-function buildExport(devices: BleDeviceFinding[]): string {
-  const cautions = devices.filter(
-    device => device.assessment.backendReview,
-  );
-  const recognized = uniqueRecognizedLabels(devices);
-  const unclassified = devices.filter(
-    device =>
-      !device.assessment.backendReview &&
-      !isRecognizedNormal(device),
-  ).length;
-
-  const lines = [
-    'SAFETEED BLUETOOTH FINDINGS',
-    `Generated: ${new Date().toISOString()}`,
-    '',
-    `Bluetooth advertisers heard: ${devices.length}`,
-    `Camera/security cautions: ${cautions.length}`,
-    `Recognized common device types: ${recognized.length}`,
-    `Other/unclassified advertisers: ${unclassified}`,
-    '',
-    recognized.length
-      ? `Recognized nearby: ${recognized.join(', ')}`
-      : 'Recognized nearby: none',
-    '',
-    'IMPORTANT',
-    'Bluetooth scanning detects nearby BLE peripherals that are advertising during the scan. It cannot guarantee detection of every physical Bluetooth device, and Bluetooth evidence alone does not prove a hidden camera.',
-  ];
-
-  cautions.forEach((device, index) => {
-    lines.push(
-      '',
-      `FINDING ${index + 1}`,
-      device.assessment.userTitle,
-      `Evidence: ${evidenceLabel(device)}`,
-      `Approximate proximity: ${proximityLabel(device.proximity)}`,
-      device.assessment.userSummary,
-      `Evidence codes: ${
-        device.assessment.evidenceCodes.join(', ') || 'none'
-      }`,
-      '',
-      'Technical evidence for support/backend review:',
-      `Samples: ${device.sightings}`,
-      `Median RSSI: ${device.rssi ?? 'n/a'}`,
-      `Average RSSI: ${device.averageRssi ?? 'n/a'}`,
-      `Strongest valid RSSI: ${device.strongestRssi ?? 'n/a'}`,
-      `Service UUIDs: ${device.serviceUUIDs.join(', ') || 'none'}`,
-      `Service-data UUIDs: ${device.serviceDataUUIDs.join(', ') || 'none'}`,
-      `Manufacturer company ID: ${device.manufacturerCompanyId || 'unknown'}`,
-    );
-  });
-
-  return lines.join('\n');
-}
 
 export function BluetoothScreen({
   initial,
@@ -230,19 +175,6 @@ export function BluetoothScreen({
     }
   };
 
-  const exportFindings = async () => {
-    try {
-      await Share.share({
-        title: 'Safeteed Bluetooth findings',
-        message: buildExport(devices),
-      });
-    } catch (e) {
-      Alert.alert(
-        'Could not export findings',
-        e instanceof Error ? e.message : String(e),
-      );
-    }
-  };
 
   return (
     <Screen>
@@ -457,12 +389,6 @@ export function BluetoothScreen({
                 style={styles.subtleAgain}>
                 <Text style={styles.subtleAgainText}>Scan Bluetooth again</Text>
               </Pressable>
-            ) : null}
-            {devices.length > 0 && cautions.length > 0 ? (
-              <SecondaryButton
-                title="EXPORT FINDINGS"
-                onPress={exportFindings}
-              />
             ) : null}
           </>
         ) : null}

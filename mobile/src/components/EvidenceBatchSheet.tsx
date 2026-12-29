@@ -128,9 +128,9 @@ export function EvidenceBatchSheet({
     } catch (error) {
       if (mountedRef.current) {
         setStatus(
-          'Not submitted: ' +
-            (error instanceof Error ? error.message : String(error)) +
-            '. Your photos stay on this device.',
+          !canSubmitReports || (error instanceof Error && /16 or older/.test(error.message))
+            ? 'Not submitted. Check "I am 16 or older" on the home screen first. Your photos stay on this device.'
+            : 'Not submitted. Check your connection and try again. Your photos stay on this device.',
         );
       }
     } finally {
