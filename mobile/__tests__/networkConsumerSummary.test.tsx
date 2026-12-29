@@ -70,7 +70,7 @@ describe('NetworkScreen consumer summary', () => {
       .join('\n');
   }
 
-  it('shows plain-language summary and hides technical cards by default', () => {
+  it('shows plain-language summary and hides technical cards by default', async () => {
     let tree: ReactTestRenderer.ReactTestRenderer;
     act(() => {
       tree = ReactTestRenderer.create(
@@ -87,9 +87,12 @@ describe('NetworkScreen consumer summary', () => {
     expect(text).not.toContain('EXPORT FINDINGS');
     expect(text).not.toContain('Export findings');
     expect(text).not.toContain('Step 1: Scan this room');
+    await act(async () => {
+      tree!.unmount();
+    });
   });
 
-  it('toggles Technical details and reveals technical content', () => {
+  it('toggles Technical details and reveals technical content', async () => {
     let tree: ReactTestRenderer.ReactTestRenderer;
     act(() => {
       tree = ReactTestRenderer.create(
@@ -119,5 +122,8 @@ describe('NetworkScreen consumer summary', () => {
     const textAfter = getAllText(tree!);
     expect(textAfter).toContain('NETWORK VIDEO FINDING');
     // Multicast card only appears after a live scan, so it is not asserted here.
+    await act(async () => {
+      tree!.unmount();
+    });
   });
 });
