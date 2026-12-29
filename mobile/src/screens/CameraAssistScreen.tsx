@@ -481,6 +481,32 @@ export function CameraAssistScreen({
   const [panningTooFast, setPanningTooFast] =
     useState(false);
   const [modeTrackWidth, setModeTrackWidth] = useState(0);
+  const [bottomPanelHeight, setBottomPanelHeight] =
+    useState(0);
+
+  const scanTopLimit =
+    insets.top + (modeSwitcher ? 145 : 72);
+  const scanBottomLimit =
+    viewportHeight -
+    Math.max(insets.bottom + 6, 12) -
+    bottomPanelHeight -
+    8;
+  const scanAvailable = Math.max(
+    120,
+    scanBottomLimit - scanTopLimit,
+  );
+  const scannerCenterY =
+    bottomPanelHeight > 0
+      ? (scanTopLimit + scanBottomLimit) / 2
+      : viewportHeight * 0.43;
+  const scannerScale =
+    bottomPanelHeight > 0
+      ? Math.min(
+          1,
+          scanAvailable / (SCAN_SIZE + 46),
+          (viewportWidth - 16) / (SCAN_SIZE + 46),
+        )
+      : 1;
 
   const projectCandidate = useCallback(
     (
@@ -523,13 +549,15 @@ export function CameraAssistScreen({
         sourceHeight,
       );
       const dx = point.x - viewportWidth / 2;
-      const dy = point.y - viewportHeight * 0.43;
-      const radius = SCAN_SIZE * 0.49;
+      const dy = point.y - scannerCenterY;
+      const radius = SCAN_SIZE * 0.49 * scannerScale;
 
       return dx * dx + dy * dy <= radius * radius;
     },
     [
       projectCandidate,
+      scannerCenterY,
+      scannerScale,
       viewportHeight,
       viewportWidth,
     ],
@@ -1974,7 +2002,15 @@ export function CameraAssistScreen({
         style={[
           styles.bottomPanel,
           {bottom: Math.max(insets.bottom + 6, 12)},
-        ]}>
+        ]}
+        onLayout={event => {
+          const h = Math.round(
+            event.nativeEvent.layout.height,
+          );
+          setBottomPanelHeight(
+            current => (current === h ? current : h),
+          );
+        }}>
         <View style={styles.statusRow}>
           <Text
             numberOfLines={1}
