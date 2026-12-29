@@ -130,6 +130,20 @@ export function SummaryScreen({
           SD-card, or angled cameras still need a quick physical check.
         </Body>
 
+        {!canSubmitReports && (
+          <Text style={styles.status}>
+            Check "I am 16 or older" on the home screen to submit reports.
+          </Text>
+        )}
+
+        <PrimaryButton
+          title="Submit evidence"
+          onPress={submit}
+          loading={submitting}
+          disabled={!session.location || !canSubmitReports}
+        />
+
+        {status ? <Text style={styles.status}>{status}</Text> : null}
         <Card>
           <Subtitle>Current GPS location</Subtitle>
           <Text style={styles.location}>{locationLabel}</Text>
@@ -192,20 +206,6 @@ export function SummaryScreen({
           style={styles.input}
         />
 
-        {status ? <Text style={styles.status}>{status}</Text> : null}
-
-        {!canSubmitReports && (
-          <Text style={styles.status}>
-            Check "I am 16 or older" on the home screen to submit reports.
-          </Text>
-        )}
-
-        <PrimaryButton
-          title="SUBMIT SWEEP"
-          onPress={submit}
-          loading={submitting}
-          disabled={!session.location || !canSubmitReports}
-        />
         <SecondaryButton title="Back to physical check" onPress={onBack} />
         <SecondaryButton title="Start a new sweep" onPress={onRestart} />
       </ScrollView>
