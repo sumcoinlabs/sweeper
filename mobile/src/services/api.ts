@@ -313,16 +313,20 @@ export async function submitSweep(
   // Upload session photos to the backend.
   let photosKeptOnDevice = 0;
   for (const photo of session.photos) {
-    const ok = await uploadReportPhoto(
-      body.report_id,
-      {
-        uri: photo.path,
-        mimeType: mimeFromPath(photo.path),
-        fileName: nameFromPath(photo.path),
-      },
-      payload.reporter_token,
-    );
-    if (!ok) {
+    try {
+      const ok = await uploadReportPhoto(
+        body.report_id,
+        {
+          uri: photo.path,
+          mimeType: mimeFromPath(photo.path),
+          fileName: nameFromPath(photo.path),
+        },
+        payload.reporter_token,
+      );
+      if (!ok) {
+        photosKeptOnDevice += 1;
+      }
+    } catch {
       photosKeptOnDevice += 1;
     }
   }
@@ -357,7 +361,7 @@ export async function uploadReportPhoto(
   });
 
   if (!response.ok) {
-    throw new Error(`Upload failed with status ${response.status}`);
+    return false;
   }
 
   return true;
