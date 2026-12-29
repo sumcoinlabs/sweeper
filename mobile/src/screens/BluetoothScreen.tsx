@@ -28,7 +28,7 @@ import {
   cancelBluetoothScan,
   scanBluetooth,
 } from '../services/bluetoothScanner';
-import {guidedStepForScreen} from '../services/guidedSweep';
+
 import type {
   BleDeviceFinding,
   BleProximity,
@@ -180,11 +180,6 @@ export function BluetoothScreen({
     [devices],
   );
 
-  const recognizedCount = useMemo(
-    () => devices.filter(isRecognizedNormal).length,
-    [devices],
-  );
-
   const unclassifiedCount = useMemo(
     () =>
       devices.filter(
@@ -257,12 +252,9 @@ export function BluetoothScreen({
         {modeSwitcher}
         <Text style={styles.journey}>Step 2 of 4 · Bluetooth</Text>
         <Title>Bluetooth check</Title>
-        <Body>{guidedStepForScreen('bluetooth').title}</Body>
+        <Body>Step 2: Check for nearby Bluetooth devices.</Body>
 
-        <Body>
-          Safeteed listens for nearby Bluetooth advertisers and checks the
-          identity they choose to broadcast for camera or security clues.
-        </Body>
+        <Body>Looks for nearby Bluetooth devices that could be cameras. The camera check is next.</Body>
 
         {!attempted && !loading ? (
           <PrimaryButton title="CHECK BLUETOOTH" onPress={scan} />
@@ -334,8 +326,8 @@ export function BluetoothScreen({
 
                   <Text style={styles.context}>
                     {cautions.length > 0
-                      ? 'Safeteed recognized Bluetooth information associated with camera or security equipment.'
-                      : 'Most cameras do not broadcast Bluetooth except during setup, so this scan mainly shows nearby smart devices and trackers. Next, check with the camera lens and IR.'}
+                      ? 'Safeteed found Bluetooth signals linked to camera or security equipment.'
+                      : 'Most cameras don\'t broadcast Bluetooth. The camera check is next.'}
                   </Text>
                 </View>
               </View>
@@ -348,8 +340,8 @@ export function BluetoothScreen({
                 accent="#5AA8FF"
               />
               <StatTile
-                value={recognizedCount}
-                label={recognizedCount === 1 ? 'named device' : 'named devices'}
+                value={recognizedLabels.length}
+                label={recognizedLabels.length === 1 ? 'named device' : 'named devices'}
                 accent="#58D6C0"
               />
               <StatTile
@@ -455,12 +447,7 @@ export function BluetoothScreen({
               <Text style={styles.limitTitle}>
                 What this scan can and cannot see
               </Text>
-              <Body>
-                Safeteed listens for Bluetooth Low Energy devices that are
-                advertising while this scan is running. A device that is not
-                advertising can remain invisible, which is why Bluetooth is
-                only one layer of the full sweep.
-              </Body>
+              <Body>Safeteed detects Bluetooth devices only while they're actively broadcasting, so this is just one part of the full sweep.</Body>
             </Card>
 
             {attempted && !loading ? (
