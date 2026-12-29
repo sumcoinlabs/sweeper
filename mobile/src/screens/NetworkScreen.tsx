@@ -34,9 +34,6 @@ import {
   explainNetworkScanFailure,
 } from '../services/cameraClassification';
 
-function isIpv4(value: string): boolean {
-  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(value);
-}
 
 function assessmentFor(device: NetworkDevice): NetworkAssessment {
   if (device.assessment) return device.assessment;
@@ -114,10 +111,6 @@ export function NetworkScreen({
     [devices],
   );
 
-  const checkedCount = useMemo(() => {
-    const ipv4 = devices.filter(device => isIpv4(device.ip)).length;
-    return ipv4 || devices.length;
-  }, [devices]);
 
   const strongCount = useMemo(
     () =>
