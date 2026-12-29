@@ -132,6 +132,7 @@ export function analyzeOpticalLumaPlane(
   width: number,
   height: number,
   bytesPerRow: number,
+  highSensitivity = false,
 ): OpticalFrameAnalysis {
   'worklet';
 
@@ -208,13 +209,9 @@ export function analyzeOpticalLumaPlane(
       ? ambientTotal / ambientSamples
       : 0;
 
-  // Lower than the prior BGR threshold because temporal persistence and local
-  // contrast now do more of the false-positive rejection. This helps a real
-  // camera lens remain detectable at a little more distance.
-  const threshold = Math.min(
-    250,
-    Math.max(150, ambient + 58),
-  );
+  const threshold = highSensitivity
+    ? Math.min(240, Math.max(110, ambient + 32))
+    : Math.min(250, Math.max(150, ambient + 58));
 
   const edgeX = Math.max(1, Math.floor(gridWidth * 0.025));
   const edgeY = Math.max(1, Math.floor(gridHeight * 0.025));
@@ -328,12 +325,14 @@ export function analyzeOpticalLumaPlane(
       // A one-cell glint is allowed as a *possible* clue because that is often
       // how a distant lens appears. Strong classification later requires more
       // evidence, so a hot pixel cannot become a red finding on size alone.
-      if (cells < 1 || cells > 90) continue;
+      const maxCells = highSensitivity ? 320 : 90;
+      if (cells < 1 || cells > maxCells) continue;
 
       const bboxWidth = maxX - minX + 1;
       const bboxHeight = maxY - minY + 1;
 
-      if (bboxWidth > 22 || bboxHeight > 22) continue;
+      const maxBbox = highSensitivity ? 36 : 22;
+      if (bboxWidth > maxBbox || bboxHeight > maxBbox) continue;
 
       const bboxArea = bboxWidth * bboxHeight;
       const fill = cells / Math.max(1, bboxArea);
@@ -401,8 +400,11 @@ export function analyzeOpticalLumaPlane(
           Math.min(1, fill / 0.72) * 0.42,
       );
 
-      const sizeScore =
-        cells <= 26
+      const sizeScore = highSensitivity
+        ? cells <= 120
+          ? 1
+          : Math.max(0.65, 1 - (cells - 120) / 500)
+        : cells <= 26
           ? 1
           : clamp01(1 - (cells - 26) / 64);
 
@@ -413,7 +415,11 @@ export function analyzeOpticalLumaPlane(
         sizeScore * 0.10 +
         peakStrength * 0.06;
 
-      if (score < 0.52) continue;
+      const boostedScore = highSensitivity
+        ? Math.min(1, score * 1.2)
+        : score;
+
+      if (boostedScore < (highSensitivity ? 0.42 : 0.52)) continue;
 
       rawCandidates += 1;
 
@@ -429,7 +435,7 @@ export function analyzeOpticalLumaPlane(
       const candidate: OpticalCandidate = {
         x: clamp01(centerX / gridWidth),
         y: clamp01(centerY / gridHeight),
-        score: clamp01(score),
+        score: clamp01(highSensitivity ? boostedScore : score),
         area: cells * step * step,
         circularity,
         fill,
@@ -463,6 +469,7 @@ export function analyzeOpticalBgr(
   width: number,
   height: number,
   mode: OpticalMode,
+  highSensitivity = false,
 ): OpticalFrameAnalysis {
   'worklet';
 
@@ -548,7 +555,8 @@ export function analyzeOpticalBgr(
       ? ambientTotal / ambientSamples
       : 0;
 
-  if (mode === 'ir' && ambient > 75) {
+  const irAmbientThreshold = highSensitivity ? 110 : 75;
+  if (mode === 'ir' && ambient > irAmbientThreshold) {
     return {
       ...empty,
       ambient,
@@ -559,7 +567,7 @@ export function analyzeOpticalBgr(
   const threshold =
     mode === 'lens'
       ? Math.min(248, Math.max(166, ambient + 70))
-      : Math.min(248, Math.max(158, ambient + 78));
+      : highSensitivity ? Math.min(248, Math.max(110, ambient + 38)) : Math.min(248, Math.max(158, ambient + 78));
 
   const roiLeft = Math.floor(gridWidth * 0.06);
   const roiRight = Math.ceil(gridWidth * 0.94);
@@ -680,12 +688,14 @@ export function analyzeOpticalBgr(
         }
       }
 
-      if (cells < 2 || cells > 70) continue;
+      const maxCellsBgr = highSensitivity ? 280 : 70;
+      if (cells < 2 || cells > maxCellsBgr) continue;
 
       const bboxWidth = maxX - minX + 1;
       const bboxHeight = maxY - minY + 1;
 
-      if (bboxWidth > 18 || bboxHeight > 18) continue;
+      const maxBboxBgr = highSensitivity ? 30 : 18;
+      if (bboxWidth > maxBboxBgr || bboxHeight > maxBboxBgr) continue;
 
       const bboxArea = bboxWidth * bboxHeight;
       const fill = cells / Math.max(1, bboxArea);
@@ -727,8 +737,11 @@ export function analyzeOpticalBgr(
           Math.min(1, fill / 0.72) * 0.40,
       );
 
-      const sizeScore =
-        cells <= 18
+      const sizeScore = highSensitivity
+        ? cells <= 100
+          ? 1
+          : 0.7
+        : cells <= 18
           ? 1
           : clamp01(1 - (cells - 18) / 52);
 
@@ -755,17 +768,27 @@ export function analyzeOpticalBgr(
         }
       }
 
-      const minimum =
-        mode === 'lens' ? 0.62 : 0.70;
+      const boostedScore = highSensitivity
+        ? Math.min(1, score * 1.15)
+        : score;
 
-      if (score < minimum) continue;
+      const minimum =
+        mode === 'lens'
+          ? highSensitivity
+            ? 0.50
+            : 0.62
+          : highSensitivity
+            ? 0.58
+            : 0.70;
+
+      if (boostedScore < minimum) continue;
 
       rawCandidates += 1;
 
       const candidate: OpticalCandidate = {
         x: clamp01(centerX / gridWidth),
         y: clamp01(centerY / gridHeight),
-        score: clamp01(score),
+        score: clamp01(highSensitivity ? boostedScore : score),
         area: cells * step * step,
         circularity,
         fill,

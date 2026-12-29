@@ -22,13 +22,13 @@ type ShapeLimits = {
 const LENS_LIMITS: Record<OpticalSensitivity, ShapeLimits> = {
   low: {minCircularity: 0.42, minAspect: 0.58, maxAspect: 1.7, minFill: 0.28, maxArea: 110, minColor: 0},
   normal: {minCircularity: 0.28, minAspect: 0.48, maxAspect: 2.1, minFill: 0.2, maxArea: 160, minColor: 0},
-  high: {minCircularity: 0.22, minAspect: 0.4, maxAspect: 2.45, minFill: 0.16, maxArea: 180, minColor: 0},
+  high: {minCircularity: 0.22, minAspect: 0.4, maxAspect: 2.45, minFill: 0.16, maxArea: 2880, minColor: 0},
 };
 
 const IR_LIMITS: Record<OpticalSensitivity, ShapeLimits> = {
   low: {minCircularity: 0.46, minAspect: 0.55, maxAspect: 1.8, minFill: 0.3, maxArea: 80, minColor: 0.5},
   normal: {minCircularity: 0.34, minAspect: 0.45, maxAspect: 2.2, minFill: 0.22, maxArea: 120, minColor: 0.38},
-  high: {minCircularity: 0.26, minAspect: 0.38, maxAspect: 2.6, minFill: 0.16, maxArea: 128, minColor: 0.3},
+  high: {minCircularity: 0.26, minAspect: 0.38, maxAspect: 2.6, minFill: 0.16, maxArea: 1120, minColor: 0.3},
 };
 
 export function nextSensitivity(current: OpticalSensitivity): OpticalSensitivity {
@@ -37,9 +37,9 @@ export function nextSensitivity(current: OpticalSensitivity): OpticalSensitivity
 }
 
 export function sensitivityLabel(value: OpticalSensitivity): string {
-  if (value === 'low') return 'SENS: LOW';
-  if (value === 'high') return 'SENS: HIGH';
-  return 'SENS: NORMAL';
+  if (value === 'low') return 'Sensitivity: Low';
+  if (value === 'high') return 'Sensitivity: High';
+  return 'Sensitivity: Normal';
 }
 
 /** Wide or flat bright patches (windows, lamps, mirror glare) rather than a compact dot. */

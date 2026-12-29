@@ -34,7 +34,63 @@ export const STRONG_LOCK_MIN_NORMALIZED_AREA = {
 } as const;
 
 /** Frame-to-frame normalized movement that counts as a rapid pan. */
-export const RAPID_PAN_MOVEMENT = 0.045;
+export const RAPID_PAN_MOVEMENT = 0.12;
+
+export const RAPID_PAN_SUSTAIN_FRAMES = 4;
+
+export function nextRapidPanFrames(
+  previous: number,
+  emaMovement: number,
+  stableFrames: number,
+): number {
+  return isRapidPan(emaMovement, stableFrames) ? previous + 1 : 0;
+}
+
+export type LockThresholds = {
+  visibleStreak: number;
+  visibleScore: number;
+  strongStreak: number;
+  strongScore: number;
+  strongCircularity: number;
+};
+
+export function lockThresholds(
+  mode: 'lens' | 'ir',
+  torchActive: boolean,
+  sensitivity: 'low' | 'normal' | 'high',
+): LockThresholds {
+  const isPassiveLens = mode === 'lens' && !torchActive;
+  const isIlluminatedLens = mode === 'lens' && torchActive;
+
+  if (isPassiveLens && sensitivity === 'normal') {
+    return {visibleStreak: 2, visibleScore: 0.62, strongStreak: 5, strongScore: 0.74, strongCircularity: 0.40};
+  }
+  if (isPassiveLens && sensitivity === 'high') {
+    return {visibleStreak: 2, visibleScore: 0.50, strongStreak: 4, strongScore: 0.62, strongCircularity: 0.28};
+  }
+  if (isIlluminatedLens && sensitivity === 'normal') {
+    return {visibleStreak: 2, visibleScore: 0.60, strongStreak: 4, strongScore: 0.72, strongCircularity: 0.36};
+  }
+  if (isIlluminatedLens && sensitivity === 'high') {
+    return {visibleStreak: 2, visibleScore: 0.50, strongStreak: 4, strongScore: 0.60, strongCircularity: 0.26};
+  }
+  if (mode === 'ir' && sensitivity === 'normal') {
+    return {visibleStreak: 3, visibleScore: 0.70, strongStreak: 6, strongScore: 0.78, strongCircularity: 0.45};
+  }
+  if (mode === 'ir' && sensitivity === 'high') {
+    return {visibleStreak: 2, visibleScore: 0.58, strongStreak: 5, strongScore: 0.68, strongCircularity: 0.32};
+  }
+
+  // Low sensitivity: use normal values but add 1 to strongStreak
+  if (isPassiveLens) {
+    return {visibleStreak: 2, visibleScore: 0.62, strongStreak: 6, strongScore: 0.74, strongCircularity: 0.40};
+  }
+  if (isIlluminatedLens) {
+    return {visibleStreak: 2, visibleScore: 0.60, strongStreak: 5, strongScore: 0.72, strongCircularity: 0.36};
+  }
+  // IR low
+  return {visibleStreak: 3, visibleScore: 0.70, strongStreak: 7, strongScore: 0.78, strongCircularity: 0.45};
+}
 
 export function smoothReticlePosition(
   previous: {x: number; y: number} | null | undefined,

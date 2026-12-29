@@ -23,6 +23,15 @@ export async function clearLocalDeviceData(): Promise<string[]> {
       // ignore individual failures
     }
   }
+  const evidenceDir = Dirs.CacheDir + '/safeteed-evidence';
+  try {
+    if (await FileSystem.exists(evidenceDir)) {
+      await FileSystem.unlink(evidenceDir);
+      deleted.push('safeteed-evidence');
+    }
+  } catch {
+    // ignore individual failures
+  }
   // Clear the in-memory cache if available
   try {
     clearStableDeviceId();

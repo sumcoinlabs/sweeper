@@ -35,6 +35,8 @@
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Safeteed scans nearby Bluetooth devices as one signal in a room sweep.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Safeteed saves a photo to your library only when you tap Save to Photos.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Safeteed uses the camera to help inspect suspicious objects and capture evidence photos.</string>
 	<key>NSLocalNetworkUsageDescription</key>

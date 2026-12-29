@@ -10,7 +10,9 @@
 		0C80B921A6F3F58F76C31292 /* libPods-SweeperMobile.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-SweeperMobile.a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		52C3FF54734D210674017DB6 /* SweeperSSDPBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = EF6C56955960395A3759908D /* SweeperSSDPBridge.m */; };
+		A1D2C3B4A5F60718293A4B01 /* SafeteedPhotoSaverBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = A1D2C3B4A5F60718293A4B04 /* SafeteedPhotoSaverBridge.m */; };
 		6A226CBA2B5B83902DFD66B2 /* SweeperSSDP.swift in Sources */ = {isa = PBXBuildFile; fileRef = A041E93D40C40E5B0CC9C180 /* SweeperSSDP.swift */; };
+		A1D2C3B4A5F60718293A4B02 /* SafeteedPhotoSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D2C3B4A5F60718293A4B03 /* SafeteedPhotoSaver.swift */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		BD87CCE638A9E4CAC6A61EE8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
@@ -30,9 +32,11 @@
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = SweeperMobile/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		9B338B8AE6D71EA603426486 /* sweeper_possible.wav */ = {isa = PBXFileReference; includeInIndex = 1; path = SweeperMobile/sweeper_possible.wav; sourceTree = "<group>"; };
 		A041E93D40C40E5B0CC9C180 /* SweeperSSDP.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SweeperSSDP.swift; path = SweeperMobile/SweeperSSDP.swift; sourceTree = "<group>"; };
+		A1D2C3B4A5F60718293A4B03 /* SafeteedPhotoSaver.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SafeteedPhotoSaver.swift; path = SweeperMobile/SafeteedPhotoSaver.swift; sourceTree = "<group>"; };
 		A0573A5724C03637A86FBC2A /* sweeper_lock.wav */ = {isa = PBXFileReference; includeInIndex = 1; path = SweeperMobile/sweeper_lock.wav; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		EF6C56955960395A3759908D /* SweeperSSDPBridge.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SweeperSSDPBridge.m; path = SweeperMobile/SweeperSSDPBridge.m; sourceTree = "<group>"; };
+		A1D2C3B4A5F60718293A4B04 /* SafeteedPhotoSaverBridge.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = SafeteedPhotoSaverBridge.m; path = SweeperMobile/SafeteedPhotoSaverBridge.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,7 +60,9 @@
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 				A041E93D40C40E5B0CC9C180 /* SweeperSSDP.swift */,
+				A1D2C3B4A5F60718293A4B03 /* SafeteedPhotoSaver.swift */,
 				EF6C56955960395A3759908D /* SweeperSSDPBridge.m */,
+				A1D2C3B4A5F60718293A4B04 /* SafeteedPhotoSaverBridge.m */,
 				9B338B8AE6D71EA603426486 /* sweeper_possible.wav */,
 				A0573A5724C03637A86FBC2A /* sweeper_lock.wav */,
 			);
@@ -262,7 +268,9 @@
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				6A226CBA2B5B83902DFD66B2 /* SweeperSSDP.swift in Sources */,
+				A1D2C3B4A5F60718293A4B02 /* SafeteedPhotoSaver.swift in Sources */,
 				52C3FF54734D210674017DB6 /* SweeperSSDPBridge.m in Sources */,
+				A1D2C3B4A5F60718293A4B01 /* SafeteedPhotoSaverBridge.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

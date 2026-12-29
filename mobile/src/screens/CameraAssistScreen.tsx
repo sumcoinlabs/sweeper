@@ -11,7 +11,10 @@ import React, {
 } from 'react';
 import {
   Animated,
+  AppState,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   Vibration,
@@ -23,6 +26,7 @@ import Sound from 'react-native-sound';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Camera,
+  type CameraRef,
   useCameraDevice,
   useCameraPermission,
   useFrameOutput,
@@ -49,7 +53,9 @@ import {
   LOCK_MEMORY_HOLD_MS,
   LOCK_MEMORY_MAX_MS,
   POSSIBLE_HOLD_MS,
-  isRapidPan,
+  lockThresholds,
+  nextRapidPanFrames,
+  RAPID_PAN_SUSTAIN_FRAMES,
   meetsStrongLockBlobArea,
   smoothReticlePosition,
 } from '../services/opticalLock';
@@ -57,13 +63,17 @@ import {
   IR_GUIDANCE,
   LENS_GUIDANCE,
   nextSensitivity,
-  opticalSignalQuality,
   passesOpticalFilter,
   sensitivityLabel,
   type OpticalSensitivity,
 } from '../services/opticalQuality';
-import {guidedStepForScreen} from '../services/guidedSweep';
 import type {EvidencePhoto} from '../types';
+import {
+  captureEvidenceBurst,
+  clearEvidenceCache,
+  removeEvidencePhoto,
+} from '../services/evidenceCapture';
+import {EvidenceBatchSheet} from '../components/EvidenceBatchSheet';
 import {BrandLogo} from '../components/BrandLogo';
 
 const ANALYSIS_WIDTH = 180;
@@ -124,10 +134,15 @@ type CameraHostHandle = {
 
 type CameraHostProps = {
   mode: OpticalMode;
+  highSensitivity: boolean;
   position: 'front' | 'back';
   torchOn: boolean;
   onAnalysis: (analysis: OpticalFrameAnalysis) => void;
   onPipelineIssue: (message: string) => void;
+  onCameraError: (message: string) => void;
+  onTorchAvailability: (available: boolean) => void;
+  onTorchError: () => void;
+  onPreviewReady: () => void;
 };
 
 const CameraHost = memo(
@@ -135,19 +150,29 @@ const CameraHost = memo(
     function CameraHost(
       {
         mode,
+        highSensitivity,
         position,
         torchOn,
         onAnalysis,
         onPipelineIssue,
+        onCameraError,
+        onTorchAvailability,
+        onTorchError,
+        onPreviewReady,
       },
       ref,
     ) {
       const device = useCameraDevice(position);
+      const previewCameraRef = useRef<CameraRef>(null);
 
       const photoOutput = usePhotoOutput({
         qualityPrioritization: 'balanced',
         quality: 0.9,
       });
+
+      useEffect(() => {
+        onTorchAvailability(device?.hasTorch === true && position === 'back');
+      }, [device, position, onTorchAvailability]);
 
       const {resizer, error: resizerError} = useResizer({
         width: ANALYSIS_WIDTH,
@@ -183,7 +208,7 @@ const CameraHost = memo(
 
             // Lens V4: six analyses per second gives a sub-second warning
             // while direct Y-plane analysis remains lightweight.
-            if (now - last < 160) {
+            if (now - last < 100) {
               return;
             }
 
@@ -206,6 +231,7 @@ const CameraHost = memo(
                 yPlane.width,
                 yPlane.height,
                 yPlane.bytesPerRow,
+                highSensitivity,
               );
 
               scheduleOnRN(onAnalysis, analysis);
@@ -232,6 +258,7 @@ const CameraHost = memo(
                   ANALYSIS_WIDTH,
                   ANALYSIS_HEIGHT,
                   mode,
+                  highSensitivity,
                 );
 
                 scheduleOnRN(onAnalysis, analysis);
@@ -255,7 +282,7 @@ const CameraHost = memo(
           }
 
         },
-        [mode, onAnalysis, onPipelineIssue, resizer],
+        [mode, highSensitivity, onAnalysis, onPipelineIssue, resizer],
       );
 
       const frameOutput = useFrameOutput({
@@ -295,28 +322,80 @@ const CameraHost = memo(
         [photoOutput],
       );
 
+      useEffect(() => {
+        if (!device) {
+          onCameraError('No camera available.');
+        }
+      }, [device, onCameraError]);
+
+      useEffect(() => {
+        if (
+          previewCameraRef.current &&
+          device?.hasTorch &&
+          position === 'back' &&
+          torchOn
+        ) {
+          previewCameraRef.current?.controller
+            ?.setTorchMode('on')
+            .catch(() => onTorchError());
+        }
+      }, [device, position, torchOn]);
+
       if (!device) {
         return null;
       }
 
       return (
-        <Camera
-          style={StyleSheet.absoluteFill}
-          device={device}
-          isActive
-          outputs={outputs}
-          torchMode={position === 'back' && torchOn ? 'on' : undefined}
-          onError={error => {
-            const message =
-              error instanceof Error
-                ? error.message
-                : String(error);
+        <View style={StyleSheet.absoluteFill} collapsable={false}>
+          <Camera
+            ref={previewCameraRef}
+            style={{flex: 1, width: '100%', height: '100%'}}
+            device={device}
+            isActive
+            outputs={outputs}
+            torchMode={!device.hasTorch ? undefined : position === 'back' && torchOn ? 'on' : 'off'}
+            resizeMode="cover"
+            onPreviewStarted={onPreviewReady}
+            onStarted={() => {
+              if (
+                torchOn &&
+                position === 'back' &&
+                device.hasTorch
+              ) {
+                try {
+                  previewCameraRef.current?.controller
+                    ?.setTorchMode('on')
+                    .catch(() => onTorchError());
+                } catch {
+                  onTorchError();
+                }
+              }
+            }}
+            onError={error => {
+              const message =
+                error instanceof Error
+                  ? error.message
+                  : String(error);
 
-            console.log(
-              `[SWEEPER][OPTICAL][CAMERA_ERROR] ${message}`,
-            );
-          }}
-        />
+              console.log(
+                `[SWEEPER][OPTICAL][CAMERA_ERROR] ${message}`,
+              );
+
+              if (
+                message.toLowerCase().includes('torch')
+              ) {
+                onTorchError();
+              } else {
+                onCameraError(
+                  'Camera unavailable. Close this screen and try again.',
+                );
+              }
+            }}
+            {...(Platform.OS === 'android'
+              ? {implementationMode: 'compatible'}
+              : {})}
+          />
+        </View>
       );
     },
   ),
@@ -347,12 +426,16 @@ function distance(
 export function CameraAssistScreen({
   onPhoto,
   onDone,
+  photos,
+  onDiscardPhotos,
   modeSwitcher,
   quickMode = false,
   doneLabel = 'Next: Physical Check',
 }: {
   onPhoto: (photo: EvidencePhoto) => void;
   onDone: () => void;
+  photos?: EvidencePhoto[];
+  onDiscardPhotos?: () => void;
   /** Guided / Quick sweep mode switcher, shown under the scanner top bar. */
   modeSwitcher?: ReactNode;
   /** True while the sweep is in Quick Camera Check mode. */
@@ -378,6 +461,7 @@ export function CameraAssistScreen({
     'none',
   );
   const holdRef = useRef<HeldOpticalState | null>(null);
+  const rapidPanFramesRef = useRef(0);
   const lockMotionRef = useRef<LockMotionState>({
     x: null,
     y: null,
@@ -395,6 +479,9 @@ export function CameraAssistScreen({
   const [position, setPosition] =
     useState<'front' | 'back'>('back');
   const [torchOn, setTorchOn] = useState(false);
+  const [torchUnavailable, setTorchUnavailable] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(true);
+  const [cameraError, setCameraError] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const torchOnRef = useRef(torchOn);
   const soundEnabledRef = useRef(soundEnabled);
@@ -407,13 +494,51 @@ export function CameraAssistScreen({
   const [state, setState] =
     useState<StableOpticalState>(emptyStable());
   const [capturing, setCapturing] = useState(false);
+  const [batchPhotos, setBatchPhotos] = useState<EvidencePhoto[]>([]);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const captureBusyRef = useRef(false);
+  const autoCaptureArmedRef = useRef(true);
+  const waitForUnlockRef = useRef(false);
+  const captureMountedRef = useRef(true);
+  const displayedPhotos = photos ?? batchPhotos;
+
+  useEffect(() => {
+    captureMountedRef.current = true;
+    return () => {
+      captureMountedRef.current = false;
+    };
+  }, []);
   const [message, setMessage] = useState('');
   const [infoOpen, setInfoOpen] = useState(false);
   const [panningTooFast, setPanningTooFast] =
     useState(false);
   const [modeTrackWidth, setModeTrackWidth] = useState(0);
-  const [infoContentHeight, setInfoContentHeight] =
+  const [bottomPanelHeight, setBottomPanelHeight] =
     useState(0);
+
+  const scanTopLimit =
+    insets.top + (modeSwitcher ? 145 : 72);
+  const scanBottomLimit =
+    viewportHeight -
+    Math.max(insets.bottom + 6, 12) -
+    bottomPanelHeight -
+    8;
+  const scanAvailable = Math.max(
+    120,
+    scanBottomLimit - scanTopLimit,
+  );
+  const scannerCenterY =
+    bottomPanelHeight > 0
+      ? (scanTopLimit + scanBottomLimit) / 2
+      : viewportHeight * 0.43;
+  const scannerScale =
+    bottomPanelHeight > 0
+      ? Math.min(
+          1,
+          scanAvailable / (SCAN_SIZE + 46),
+          (viewportWidth - 16) / (SCAN_SIZE + 46),
+        )
+      : 1;
 
   const projectCandidate = useCallback(
     (
@@ -456,13 +581,15 @@ export function CameraAssistScreen({
         sourceHeight,
       );
       const dx = point.x - viewportWidth / 2;
-      const dy = point.y - viewportHeight * 0.43;
-      const radius = SCAN_SIZE * 0.49;
+      const dy = point.y - scannerCenterY;
+      const radius = SCAN_SIZE * 0.49 * scannerScale;
 
       return dx * dx + dy * dy <= radius * radius;
     },
     [
       projectCandidate,
+      scannerCenterY,
+      scannerScale,
       viewportHeight,
       viewportWidth,
     ],
@@ -470,7 +597,6 @@ export function CameraAssistScreen({
 
   const pulse = useRef(new Animated.Value(0)).current;
   const sweep = useRef(new Animated.Value(0)).current;
-  const infoAnim = useRef(new Animated.Value(0)).current;
   const modeSlide = useRef(
     new Animated.Value(0),
   ).current;
@@ -563,14 +689,6 @@ export function CameraAssistScreen({
   }, [pulse, sweep]);
 
   useEffect(() => {
-    Animated.timing(infoAnim, {
-      toValue: infoOpen ? 1 : 0,
-      duration: 260,
-      useNativeDriver: false,
-    }).start();
-  }, [infoAnim, infoContentHeight, infoOpen]);
-
-  useEffect(() => {
     Animated.timing(modeSlide, {
       toValue: mode === 'lens' ? 0 : 1,
       duration: 240,
@@ -585,6 +703,10 @@ export function CameraAssistScreen({
       useNativeDriver: true,
     }).start();
   }, [panHint, panningTooFast]);
+
+  useEffect(() => {
+    setTorchUnavailable(false);
+  }, [position]);
 
   useEffect(() => {
     const reset = emptyStable();
@@ -686,7 +808,7 @@ export function CameraAssistScreen({
       if (previous.candidate && inScanner.length > 0) {
         let tracked: OpticalCandidate | null = null;
         let trackedMetric = Number.POSITIVE_INFINITY;
-        const searchRadius = previous.strong ? 0.085 : 0.11;
+        const searchRadius = previous.strong ? 0.14 : 0.15;
 
         for (const option of inScanner) {
           const d = distance(previous.candidate, option);
@@ -720,7 +842,7 @@ export function CameraAssistScreen({
             : Number.POSITIVE_INFINITY;
         const sameTrack =
           previous.candidate != null &&
-          trackDistance <= (previous.strong ? 0.08 : 0.105);
+          trackDistance <= (previous.strong ? 0.14 : 0.15);
 
         if (sameTrack && previous.candidate) {
           // Adaptive smoothing: tiny detector jitter barely moves the marker,
@@ -783,7 +905,7 @@ export function CameraAssistScreen({
           lockMotionRef.current = {
             x: candidate.x,
             y: candidate.y,
-            emaMovement: 0.05,
+            emaMovement: 0,
             stableFrames: 0,
           };
         }
@@ -803,65 +925,60 @@ export function CameraAssistScreen({
       const passiveLens =
         analysis.mode === 'lens' && !torchActive;
 
+      const high = sensitivityRef.current === 'high';
+      const thresholds = lockThresholds(
+        analysis.mode,
+        torchActive,
+        sensitivityRef.current,
+      );
+
+      rapidPanFramesRef.current = candidate
+        ? nextRapidPanFrames(
+            rapidPanFramesRef.current,
+            lockMotionRef.current.emaMovement,
+            lockMotionRef.current.stableFrames,
+          )
+        : 0;
+      const rapidPan =
+        rapidPanFramesRef.current >= RAPID_PAN_SUSTAIN_FRAMES;
+
       const sizeUsable =
         candidate != null &&
         candidate.area >=
-          (analysis.mode === 'lens' ? 3 : 8) &&
+          (analysis.mode === 'lens' ? (high ? 1 : 3) : 8) &&
         candidate.area <=
-          (analysis.mode === 'lens' ? 180 : 128);
+          (analysis.mode === 'lens'
+            ? high ? 2880 : 180
+            : high ? 1120 : 128);
 
       const sceneUsable =
         candidate != null &&
         (analysis.mode === 'lens'
           ? analysis.ambient >= (passiveLens ? 6 : 4)
           : !analysis.tooBrightForIr &&
-            analysis.ambient <= 75 &&
-            candidate.colorScore >= 0.30);
+            analysis.ambient <= (high ? 110 : 75) &&
+            candidate.colorScore >= (high ? 0.25 : 0.30));
 
       const shapeUsable =
         candidate != null &&
         (analysis.mode !== 'lens' ||
-          candidate.circularity >= (passiveLens ? 0.30 : 0.24));
+          candidate.circularity >=
+            (high ? 0.22 : passiveLens ? 0.30 : 0.24));
 
       const liveVisible =
         candidate != null &&
         sizeUsable &&
         sceneUsable &&
         shapeUsable &&
-        streak >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 3
-              : 2
-            : 5) &&
-        averageScore >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 0.66
-              : 0.62
-            : 0.73);
+        streak >= thresholds.visibleStreak &&
+        averageScore >= thresholds.visibleScore;
 
       const liveStrong =
         candidate != null &&
         liveVisible &&
-        streak >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 7
-              : 5
-            : 9) &&
-        averageScore >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 0.79
-              : 0.75
-            : 0.82) &&
-        candidate.circularity >=
-          (analysis.mode === 'lens'
-            ? passiveLens
-              ? 0.47
-              : 0.38
-            : 0.50) &&
+        streak >= thresholds.strongStreak &&
+        averageScore >= thresholds.strongScore &&
+        candidate.circularity >= thresholds.strongCircularity &&
         (analysis.mode === 'lens'
           ? meetsStrongLockBlobArea(
               candidate.area,
@@ -869,11 +986,8 @@ export function CameraAssistScreen({
               analysis.sourceHeight,
               passiveLens,
             )
-          : candidate.colorScore >= 0.40) &&
-        !isRapidPan(
-          lockMotionRef.current.emaMovement,
-          lockMotionRef.current.stableFrames,
-        );
+          : candidate.colorScore >= (high ? 0.30 : 0.40)) &&
+        !rapidPan;
 
       let visible = liveVisible;
       let strong = liveStrong;
@@ -1140,12 +1254,7 @@ export function CameraAssistScreen({
       // HUD only: reuse the existing EFF rapid-pan check so the user sees
       // when the phone is moving too fast for the reticle lock to settle.
       const motionNow = lockMotionRef.current;
-      const tooFast =
-        motionNow.x != null &&
-        isRapidPan(
-          motionNow.emaMovement,
-          motionNow.stableFrames,
-        );
+      const tooFast = motionNow.x != null && rapidPan;
       setPanningTooFast(current =>
         current === tooFast ? current : tooFast,
       );
@@ -1293,6 +1402,29 @@ export function CameraAssistScreen({
     console.log(`[SWEEPER][OPTICAL][PIPELINE] ${issue}`);
   }, []);
 
+  const handleCameraError = useCallback(
+    (message: string) => {
+      setCameraError(message);
+    },
+    [],
+  );
+
+  const handlePreviewReady = useCallback(() => {
+    setCameraError('');
+  }, []);
+
+  const handleTorchError = useCallback(() => {
+    setTorchOn(false);
+    setTorchUnavailable(true);
+  }, []);
+
+  const handleTorchAvailability = useCallback(
+    (available: boolean) => {
+      setTorchSupported(available);
+    },
+    [],
+  );
+
   const selectLens = () => {
     setMode('lens');
     setPosition('back');
@@ -1307,47 +1439,81 @@ export function CameraAssistScreen({
   };
 
   const capture = async () => {
-    if (capturing) return;
+    if (captureBusyRef.current) return;
 
+    captureBusyRef.current = true;
+    autoCaptureArmedRef.current = false;
+    waitForUnlockRef.current = false;
     setCapturing(true);
     setMessage('');
 
     try {
-      const path = await cameraRef.current?.capture();
-
-      if (!path) {
-        throw new Error('Camera capture was unavailable.');
-      }
-
-      const createdAt = new Date().toISOString();
-
-      onPhoto({
-        path,
-        createdAt,
-      });
-
-      if (state.visible && state.candidate) {
-        console.log(
-          `[SWEEPER][OPTICAL] evidence-captured mode=${mode} score=${state.averageScore.toFixed(
-            2,
-          )} streak=${state.streak} circularity=${state.candidate.circularity.toFixed(
-            2,
-          )}`,
-        );
-        setMessage('Saved with the optical clue visible.');
-      } else {
-        setMessage('Photo saved.');
-      }
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : 'Could not save the photo.',
+      const path = await captureEvidenceBurst(
+        async () => {
+          const camera = cameraRef.current;
+          if (!camera) {
+            throw new Error('Camera capture was unavailable.');
+          }
+          return camera.capture();
+        },
+        {
+          frames: 3,
+          isCancelled: () => !captureMountedRef.current,
+        },
       );
+
+      if (!path) return;
+
+      if (!captureMountedRef.current) {
+        await removeEvidencePhoto(path);
+        return;
+      }
+
+      const photo: EvidencePhoto = {
+        path,
+        createdAt: new Date().toISOString(),
+      };
+      onPhoto(photo);
+      setBatchPhotos(current => [...current, photo]);
+      Vibration.vibrate(20);
+      setBatchOpen(true);
+    } catch {
+      if (captureMountedRef.current) {
+        setMessage('Could not take a photo. Try again.');
+      }
     } finally {
-      setCapturing(false);
+      captureBusyRef.current = false;
+      if (captureMountedRef.current) {
+        setCapturing(false);
+      }
     }
   };
+
+  const captureRef = useRef(capture);
+  captureRef.current = capture;
+
+  useEffect(() => {
+    if (waitForUnlockRef.current) {
+      if (!state.strong) {
+        waitForUnlockRef.current = false;
+        autoCaptureArmedRef.current = true;
+      }
+      return;
+    }
+    if (
+      hasPermission &&
+      state.strong &&
+      state.visible &&
+      !state.held &&
+      autoCaptureArmedRef.current &&
+      !captureBusyRef.current &&
+      !batchOpen &&
+      !infoOpen &&
+      (AppState.currentState == null || AppState.currentState === 'active')
+    ) {
+      void captureRef.current();
+    }
+  }, [state, hasPermission, batchOpen, infoOpen]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -1499,16 +1665,31 @@ export function CameraAssistScreen({
       <CameraHost
         ref={cameraRef}
         mode={mode}
+        highSensitivity={sensitivity === 'high'}
         position={position}
         torchOn={torchOn}
         onAnalysis={onAnalysis}
         onPipelineIssue={onPipelineIssue}
+        onCameraError={handleCameraError}
+        onTorchAvailability={handleTorchAvailability}
+        onTorchError={handleTorchError}
+        onPreviewReady={handlePreviewReady}
       />
 
       {modeSwitcher ? (
         <View
           style={[styles.sweepModeBar, {top: insets.top + 70}]}>
           {modeSwitcher}
+        </View>
+      ) : null}
+
+      {cameraError ? (
+        <View
+          pointerEvents="none"
+          style={[styles.cameraErrorBanner, {top: insets.top + (modeSwitcher ? 130 : 72)}]}>
+          <Text style={styles.cameraErrorText}>
+            {cameraError}
+          </Text>
         </View>
       ) : null}
 
@@ -1627,7 +1808,15 @@ export function CameraAssistScreen({
         </Text>
       </Animated.View>
 
-      <View style={styles.scannerWrap}>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.scannerWrap,
+          {
+            top: scannerCenterY,
+            transform: [{scale: scannerScale}],
+          },
+        ]}>
         <Animated.View
           style={[
             styles.outerRing,
@@ -1874,7 +2063,15 @@ export function CameraAssistScreen({
         style={[
           styles.bottomPanel,
           {bottom: Math.max(insets.bottom + 6, 12)},
-        ]}>
+        ]}
+        onLayout={event => {
+          const h = Math.round(
+            event.nativeEvent.layout.height,
+          );
+          setBottomPanelHeight(
+            current => (current === h ? current : h),
+          );
+        }}>
         <View style={styles.statusRow}>
           <Text
             numberOfLines={1}
@@ -1884,6 +2081,21 @@ export function CameraAssistScreen({
             ]}>
             {statusTitle}
           </Text>
+          {displayedPhotos.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View captured photos"
+              onPress={() => setBatchOpen(true)}
+              disabled={capturing}
+              hitSlop={8}
+              style={{marginLeft: 'auto', minHeight: 32, justifyContent: 'center'}}>
+              <Text style={{color: '#f5f7fa', fontSize: 14, fontWeight: '600'}}>
+                {displayedPhotos.length === 1
+                  ? '1 photo'
+                  : displayedPhotos.length + ' photos'}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <View style={styles.toolRow}>
@@ -1891,15 +2103,19 @@ export function CameraAssistScreen({
             <Pressable
               onPress={() => setTorchOn(value => !value)}
               accessibilityRole="button"
+              accessibilityLabel="Toggle scan light"
+              accessibilityState={{disabled: torchUnavailable || !torchSupported, selected: torchOn}}
+              disabled={torchUnavailable || !torchSupported}
               style={[
                 styles.toolButton,
-                styles.toolButtonWide,
                 torchOn && styles.toolButtonOn,
               ]}>
               <Text style={styles.toolText} numberOfLines={1}>
-                {torchOn
-                  ? 'SCAN LIGHT ON'
-                  : 'TURN ON SCAN LIGHT'}
+                {torchUnavailable || !torchSupported
+                  ? 'Scan light unavailable'
+                  : torchOn
+                    ? 'Light on'
+                    : 'Turn on light'}
               </Text>
             </Pressable>
           ) : (
@@ -1910,7 +2126,8 @@ export function CameraAssistScreen({
                 )
               }
               accessibilityRole="button"
-              style={[styles.toolButton, styles.toolButtonWide]}>
+              accessibilityLabel="Switch camera"
+              style={styles.toolButton}>
               <Text style={styles.toolText} numberOfLines={1}>
                 USE {position === 'back' ? 'FRONT' : 'REAR'} CAMERA
               </Text>
@@ -1929,12 +2146,14 @@ export function CameraAssistScreen({
 
           <Pressable
             onPress={() => setSoundEnabled(value => !value)}
+            accessibilityRole="button"
+            accessibilityLabel={soundEnabled ? 'Turn sound off' : 'Turn sound on'}
             style={[
               styles.soundButton,
               soundEnabled && styles.soundButtonOn,
             ]}>
             <Text style={styles.soundButtonText}>
-              {soundEnabled ? 'SOUND ON' : 'MUTED'}
+              {soundEnabled ? 'Sound on' : 'Sound off'}
             </Text>
           </Pressable>
 
@@ -1948,15 +2167,9 @@ export function CameraAssistScreen({
               infoOpen && styles.infoButtonOn,
             ]}>
             <Text style={styles.soundButtonText}>
-              {infoOpen ? 'HIDE TIPS ▴' : 'INFO / TIPS ▾'}
+              {infoOpen ? 'Hide tips' : 'Tips'}
             </Text>
           </Pressable>
-
-          <View style={styles.cameraBadge}>
-            <Text style={styles.cameraBadgeText}>
-              {position.toUpperCase()}
-            </Text>
-          </View>
         </View>
 
         {state.visible ? (
@@ -1978,39 +2191,6 @@ export function CameraAssistScreen({
           </View>
         ) : null}
 
-        {quickMode ? (
-          <Text style={styles.message}>
-            Quick Camera Check: look for lens glints and infrared light.
-          </Text>
-        ) : (
-          <Text style={styles.message}>
-            {guidedStepForScreen('camera', mode).title}
-          </Text>
-        )}
-        <Text style={styles.message}>
-          {
-            opticalSignalQuality({
-              visible: state.visible,
-              strong: state.strong,
-              score: state.averageScore,
-              circularity: state.candidate?.circularity ?? 0,
-            }).label
-          }
-        </Text>
-        {mode === 'lens' ? (
-          // Always reserve this line so the scan-light toggle stays at a fixed
-          // vertical position when the helper text is hidden after toggling on.
-          <Text
-            style={[styles.message, torchOn && styles.messageReserved]}
-            accessibilityElementsHidden={torchOn}
-            importantForAccessibility={torchOn ? 'no-hide-descendants' : 'auto'}>
-            Turn on the scan light for Lens Glint. {LENS_GUIDANCE}
-          </Text>
-        ) : null}
-        {mode === 'ir' ? (
-          <Text style={styles.message}>{IR_GUIDANCE}</Text>
-        ) : null}
-
         {message ? (
           <Text style={styles.message}>
             {message}
@@ -2020,78 +2200,128 @@ export function CameraAssistScreen({
         <PrimaryButton
           title={
             state.visible
-              ? 'MARK THIS SPOT'
-              : 'TAKE A PHOTO'
+              ? 'Mark this spot'
+              : 'Take a photo'
           }
           onPress={capture}
           loading={capturing}
         />
 
-        <SecondaryButton title={doneLabel} onPress={onDone} />
+        <Pressable
+          onPress={onDone}
+          accessibilityRole="button"
+          accessibilityLabel={doneLabel}
+          style={{minHeight: 44, alignItems: 'center', justifyContent: 'center'}}>
+          <Text style={{color: '#f2f6fa', fontSize: 15}}>{doneLabel}</Text>
+        </Pressable>
 
 
-        <Animated.View
-          pointerEvents={infoOpen ? 'auto' : 'none'}
-          style={[
-            styles.infoDrawer,
-            {
-              height: infoAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, Math.max(infoContentHeight, 1)],
-              }),
-              opacity: infoAnim,
-            },
-          ]}>
+        <Modal
+          transparent
+          animationType="fade"
+          visible={infoOpen}
+          onRequestClose={() => setInfoOpen(false)}>
           <View
-            style={styles.infoDrawerInner}
-            onLayout={event => {
-              const measured = Math.ceil(
-                event.nativeEvent.layout.height,
-              );
-              setInfoContentHeight(current =>
-                current === measured ? current : measured,
-              );
-            }}
-            accessibilityElementsHidden={!infoOpen}
-            importantForAccessibility={
-              infoOpen ? 'auto' : 'no-hide-descendants'
-            }>
-            <Text style={styles.statusBody}>
-              {statusBody}
-            </Text>
-
-            {mode === 'ir' ? (
-              <Text style={styles.irTip}>
-                If IR is not visible, try the other camera. A TV
-                remote can be used as an optional sensitivity
-                check.
-              </Text>
-            ) : null}
-
-            <Text style={styles.infoCue}>
-              • Lens Glint: angle the phone slightly and pan
-              slowly about 2–6 ft from smoke detectors, clocks,
-              outlets and vents so the 1.8–2.2 s reticle lock
-              can stabilize.
-            </Text>
-            <Text style={styles.infoCue}>
-              • IR Check: dim or turn off the room lights, then
-              look for small white or purple points.
-            </Text>
-            <Text style={styles.infoHonest}>
-              No lens glints seen yet is not an all-clear.
-              Offline, SD-card, or angled cameras still need a
-              quick physical check.
-            </Text>
-
-            <Text style={styles.disclaimer}>
-              Glass, LEDs and polished surfaces can also reflect
-              brightly. A highlighted point is a reason to inspect,
-              not proof of a hidden camera.
-            </Text>
+            style={{
+              flex: 1,
+              justifyContent: 'flex-end',
+              backgroundColor: 'rgba(0,0,0,0.45)',
+            }}>
+            <View
+              style={{
+                height: Math.min(viewportHeight * 0.4, 360),
+                backgroundColor: '#131b24',
+                borderTopLeftRadius: 22,
+                borderTopRightRadius: 22,
+                padding: 16,
+                paddingBottom: insets.bottom + 12,
+              }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  marginBottom: 12,
+                }}>
+                <Text
+                  style={{
+                    color: '#fff',
+                    fontSize: 18,
+                    fontWeight: 'bold',
+                    flex: 1,
+                  }}>
+                  Tips
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close tips"
+                  style={{
+                    minHeight: 44,
+                    justifyContent: 'center',
+                  }}
+                  onPress={() => setInfoOpen(false)}>
+                  <Text style={{color: '#55d6be', fontSize: 15}}>
+                    Close
+                  </Text>
+                </Pressable>
+              </View>
+              <ScrollView style={{flex: 1}}>
+                <Text style={styles.statusBody}>
+                  {statusBody}
+                </Text>
+                {mode === 'ir' ? (
+                  <Text style={styles.infoCue}>
+                    If IR is not visible, switch cameras.
+                  </Text>
+                ) : null}
+                <Text style={styles.infoCue}>
+                  Lens Glint: tilt the phone and pan slowly.
+                </Text>
+                <Text style={styles.infoCue}>
+                  IR Check: dim the lights and look for bright points.
+                </Text>
+                <Text style={styles.infoCue}>
+                  Sensitivity: Low shows only strong reflections.
+                </Text>
+                <Text style={styles.infoCue}>
+                  Sensitivity: Normal is best for most rooms.
+                </Text>
+                <Text style={styles.infoCue}>
+                  Sensitivity: High shows faint reflections and close-up targets.
+                </Text>
+                <Text style={styles.infoHonest}>
+                  No glint is not an all-clear. Check the room too.
+                </Text>
+              </ScrollView>
+            </View>
           </View>
-        </Animated.View>
+        </Modal>
       </View>
+      <EvidenceBatchSheet
+        visible={batchOpen}
+        photos={displayedPhotos}
+        onCaptureAnother={() => {
+          setBatchOpen(false);
+          setMessage('Aim at the next spot.');
+          if (state.strong) {
+            waitForUnlockRef.current = true;
+            autoCaptureArmedRef.current = false;
+          } else {
+            autoCaptureArmedRef.current = true;
+          }
+        }}
+        onDone={() => setBatchOpen(false)}
+        onDiscard={async () => {
+          if (captureBusyRef.current) {
+            throw new Error('A capture is still in progress.');
+          }
+          await clearEvidenceCache();
+          if (!captureMountedRef.current) return;
+          setBatchPhotos([]);
+          onDiscardPhotos?.();
+          setBatchOpen(false);
+          setMessage('');
+        }}
+      />
     </View>
   );
 }
@@ -2426,7 +2656,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   toolButton: {
-    flex: 1,
+    flexBasis: '46%',
+    flexGrow: 1,
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
@@ -2434,29 +2665,39 @@ const styles = StyleSheet.create({
     backgroundColor: '#151e2a',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
   },
   toolButtonOn: {
     borderColor: '#55d6be',
     backgroundColor: '#11372f',
   },
-  toolButtonWide: {
-    flexBasis: '100%',
-    width: '100%',
-    flexGrow: 0,
-    flexShrink: 0,
-    minHeight: 44,
-    paddingVertical: 8,
-  },
   messageReserved: {
     opacity: 0,
   },
+  cameraErrorBanner: {
+    position: 'absolute',
+    top: 62,
+    left: 12,
+    right: 12,
+    alignItems: 'center',
+    zIndex: 10,
+    backgroundColor: 'rgba(19,27,36,0.95)',
+    padding: 10,
+    borderRadius: 12,
+  },
+  cameraErrorText: {
+    color: '#ff4d4f',
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
   toolText: {
     color: '#f2f6fa',
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '900',
   },
   soundButton: {
+    flexBasis: '46%',
     flexGrow: 1,
     minHeight: 44,
     borderRadius: 12,
@@ -2465,7 +2706,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#121a24',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
   },
   soundButtonOn: {
     borderColor: '#ffb44d',
@@ -2473,24 +2714,10 @@ const styles = StyleSheet.create({
   },
   soundButtonText: {
     color: '#e8edf3',
-    fontSize: 9,
+    fontSize: 13,
     fontWeight: '900',
   },
-  cameraBadge: {
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#3d4d61',
-    backgroundColor: '#101722',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 11,
-  },
-  cameraBadgeText: {
-    color: '#91a1b4',
-    fontSize: 10,
-    fontWeight: '900',
-  },
+
   scoreTrack: {
     height: 7,
     borderRadius: 99,

@@ -10,6 +10,7 @@ import {CameraAssistScreen} from './src/screens/CameraAssistScreen';
 import {SummaryScreen} from './src/screens/SummaryScreen';
 import type {SweepSession, SweepStep} from './src/types';
 import {DEFAULT_CHECKLIST} from './src/utils/checklist';
+import {clearEvidenceCache} from './src/services/evidenceCapture';
 import {FirstRunTutorial} from './src/components/FirstRunTutorial';
 import {SweepModeSwitcher} from './src/components/SweepModeSwitcher';
 import {ConsentGate, useConsent} from './src/components/ConsentGate';
@@ -58,7 +59,13 @@ export default function App() {
     });
   }, []);
 
+  // The session lives in memory, so evidence left by a previous run is unused.
+  useEffect(() => {
+    void clearEvidenceCache().catch(() => undefined);
+  }, []);
+
   const restart = () => {
+    void clearEvidenceCache().catch(() => undefined);
     setSession(emptySession(stableDeviceIdRef.current));
     setSweepMode('guided');
     setGuidedResumeStep('location');
@@ -183,6 +190,8 @@ export default function App() {
             <SweepModeSwitcher mode={sweepMode} onChange={changeSweepMode} />
           }
           onPhoto={photo => setSession(current => ({...current, photos: [...current.photos, photo]}))}
+          photos={session.photos}
+          onDiscardPhotos={() => setSession(current => ({...current, photos: []}))}
           onDone={leaveCamera}
         />
       )}
@@ -194,6 +203,7 @@ export default function App() {
           onBack={() => goGuided('checklist')}
           onRestart={restart}
           canSubmitReports={confirmed16Plus}
+          onPhotosCleared={() => setSession(current => ({...current, photos: []}))}
         />
       )}
       <FirstRunTutorial replayKey={tutorialReplayKey} />
