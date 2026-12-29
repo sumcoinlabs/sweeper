@@ -209,7 +209,25 @@ export async function removeEvidencePhoto(path: string): Promise<void> {
 
 export async function clearEvidenceCache(): Promise<void> {
   const dir = evidenceCacheDir();
-  if (await FileSystem.exists(dir)) {
+  // Best-effort cleanup: delete the cached frames one by one first, then the
+  // directory, and never throw, so Discard and post-submit cleanup cannot fail.
+  try {
+    if (!(await FileSystem.exists(dir))) {
+      return;
+    }
+  } catch {
+    return;
+  }
+  try {
+    for (const name of await FileSystem.ls(dir)) {
+      await removeFile(dir + '/' + name);
+    }
+  } catch {
+    // Listing can fail; fall through to removing the directory itself.
+  }
+  try {
     await FileSystem.unlink(dir);
+  } catch {
+    // Ignore: the cache is temporary and cleared again on the next sweep.
   }
 }
