@@ -14,7 +14,13 @@ import {
 import {
   detectLocation,
   MAX_SWEEP_ACCURACY_METERS,
+  type LocationProgress,
 } from '../services/location';
+import {
+  accuracyRequirementLabel,
+  formatAccuracyDistance,
+  locationLockLabel,
+} from '../services/accuracyDisplay';
 import type {LocationInfo} from '../types';
 
 export function LocationScreen({
@@ -31,6 +37,8 @@ export function LocationScreen({
 }) {
   const [location, setLocation] = useState<LocationInfo | null>(initial);
   const [loading, setLoading] = useState(!initial);
+  const [refining, setRefining] = useState(false);
+  const [liveFix, setLiveFix] = useState<LocationProgress | null>(null);
   const [error, setError] = useState('');
   const mountedRef = useRef(false);
   const latestRequestIdRef = useRef(0);
@@ -65,6 +73,8 @@ export function LocationScreen({
 
   const capture = async () => {
     setLoading(true);
+    setRefining(false);
+    setLiveFix(null);
     setError('');
     setLocation(null);
     latestRequestIdRef.current += 1;
@@ -74,7 +84,14 @@ export function LocationScreen({
     controllerRef.current = controller;
 
     try {
-      const found = await detectLocation(controller.signal);
+      const found = await detectLocation(controller.signal, progress => {
+        if (!mountedRef.current || requestId !== latestRequestIdRef.current) {
+          return;
+        }
+        setLiveFix(progress);
+        setRefining(true);
+        setLoading(false);
+      });
       if (!mountedRef.current || requestId !== latestRequestIdRef.current) return;
       setLocation({...found, name: '', address: ''});
     } catch (e) {
@@ -83,6 +100,7 @@ export function LocationScreen({
     } finally {
       if (!mountedRef.current || requestId !== latestRequestIdRef.current) return;
       setLoading(false);
+      setRefining(false);
     }
   };
 
@@ -116,6 +134,15 @@ export function LocationScreen({
           </Card>
         ) : null}
 
+        {refining && liveFix ? (
+          <Card style={styles.statusCard}>
+            <Subtitle>Refining location</Subtitle>
+            <Body>
+              {`Best so far · ${formatAccuracyDistance(liveFix.accuracy)}. Safeteed keeps watching for a tighter fix.`}
+            </Body>
+          </Card>
+        ) : null}
+
         {error ? (
           <View style={styles.errorBox}>
             <Text style={styles.errorTitle}>GPS required</Text>
@@ -136,15 +163,11 @@ export function LocationScreen({
             </View>
             {area ? <Text style={styles.area}>{area}</Text> : null}
             <Text style={styles.coords}>
-              {accurate
-                ? `Location locked · ±${Math.round(location.accuracy ?? 0)} m`
-                : Number.isFinite(location.accuracy) && (location.accuracy ?? -1) >= 0
-                ? `Approximate location · ±${Math.round(location.accuracy ?? 0)} m`
-                : 'Approximate location'}
+              {locationLockLabel(location.accuracy, accurate)}
             </Text>
             {!accurate && (
               <Body>
-                Needs {MAX_SWEEP_ACCURACY_METERS} m or better
+                {accuracyRequirementLabel(MAX_SWEEP_ACCURACY_METERS)}
               </Body>
             )}
             {!accurate && (
@@ -164,7 +187,7 @@ export function LocationScreen({
           <PrimaryButton
             title="CONTINUE"
             onPress={() => location && accurate && onContinue(location)}
-            disabled={!accurate || loading}
+            disabled={!accurate || loading || refining}
           />
           <SecondaryButton
             title={location ? 'Refresh GPS' : 'Try GPS again'}
@@ -181,8 +204,8 @@ const styles = StyleSheet.create({
   content: {flexGrow: 1, paddingTop: 10, paddingBottom: 12},
   statusCard: {marginTop: 18},
   errorBox: {
-    backgroundColor: '#24171a',
-    borderColor: '#5b2a31',
+    backgroundColor: '#F8EBE8',
+    borderColor: '#E4C4BE',
     borderWidth: 1,
     borderRadius: 14,
     padding: 14,
@@ -194,7 +217,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginBottom: 4,
   },
-  errorText: {color: '#f1a0a0', fontSize: 13, lineHeight: 19},
+  errorText: {color: '#B42318', fontSize: 13, lineHeight: 19},
   locationCard: {marginTop: 18},
   locationHeader: {
     flexDirection: 'row',

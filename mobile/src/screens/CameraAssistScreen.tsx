@@ -77,12 +77,14 @@ import {
   EvidenceBatchSheet,
   type EvidenceDescription,
 } from '../components/EvidenceBatchSheet';
-import {BrandLogo} from '../components/BrandLogo';
+import {
+  FRAME_ANALYSIS_RESOLUTION,
+  opticalHudChanged,
+  steadyTorchMode,
+} from '../services/cameraSession';
 
 const ANALYSIS_WIDTH = 180;
 const ANALYSIS_HEIGHT = 240;
-const FRAME_TARGET_WIDTH = 360;
-const FRAME_TARGET_HEIGHT = 480;
 const SCAN_SIZE = 292;
 const STRONG_HOLD_MS = 800;
 const STEADY_STRONG_HOLD_MS = 900;
@@ -290,10 +292,7 @@ const CameraHost = memo(
 
       const frameOutput = useFrameOutput({
         pixelFormat: 'yuv',
-        targetResolution: {
-          width: FRAME_TARGET_WIDTH,
-          height: FRAME_TARGET_HEIGHT,
-        },
+        targetResolution: FRAME_ANALYSIS_RESOLUTION,
         // Lens mode reads the Y plane directly. Rotating this small analysis
         // output makes detector coordinates line up with the upright preview.
         enablePhysicalBufferRotation: true,
@@ -331,19 +330,6 @@ const CameraHost = memo(
         }
       }, [device, onCameraError]);
 
-      useEffect(() => {
-        if (
-          previewCameraRef.current &&
-          device?.hasTorch &&
-          position === 'back' &&
-          torchOn
-        ) {
-          previewCameraRef.current?.controller
-            ?.setTorchMode('on')
-            .catch(() => onTorchError());
-        }
-      }, [device, position, torchOn]);
-
       if (!device) {
         return null;
       }
@@ -352,28 +338,17 @@ const CameraHost = memo(
         <View style={StyleSheet.absoluteFill} collapsable={false}>
           <Camera
             ref={previewCameraRef}
-            style={{flex: 1, width: '100%', height: '100%'}}
+            style={cameraFill}
             device={device}
             isActive
             outputs={outputs}
-            torchMode={!device.hasTorch ? undefined : position === 'back' && torchOn ? 'on' : 'off'}
+            torchMode={steadyTorchMode({
+              hasTorch: device.hasTorch,
+              position,
+              torchOn,
+            })}
             resizeMode="cover"
             onPreviewStarted={onPreviewReady}
-            onStarted={() => {
-              if (
-                torchOn &&
-                position === 'back' &&
-                device.hasTorch
-              ) {
-                try {
-                  previewCameraRef.current?.controller
-                    ?.setTorchMode('on')
-                    .catch(() => onTorchError());
-                } catch {
-                  onTorchError();
-                }
-              }
-            }}
             onError={error => {
               const message =
                 error instanceof Error
@@ -413,8 +388,8 @@ function emptyStable(): StableOpticalState {
     strong: false,
     held: false,
     ambient: 0,
-    sourceWidth: FRAME_TARGET_WIDTH,
-    sourceHeight: FRAME_TARGET_HEIGHT,
+    sourceWidth: FRAME_ANALYSIS_RESOLUTION.width,
+    sourceHeight: FRAME_ANALYSIS_RESOLUTION.height,
     tooBrightForIr: false,
   };
 }
@@ -432,17 +407,15 @@ export function CameraAssistScreen({
   photos,
   onDiscardPhotos,
   onSubmitEvidence,
-  canSubmitReports,
   modeSwitcher,
-  quickMode = false,
-  doneLabel = 'Next: Physical Check',
+  quickMode: _quickMode = false,
+  doneLabel: _doneLabel = 'Next: Physical Check',
 }: {
   onPhoto: (photo: EvidencePhoto) => void;
   onDone: () => void;
   photos?: EvidencePhoto[];
   onDiscardPhotos?: () => void;
   onSubmitEvidence?: (details: EvidenceDescription) => Promise<string>;
-  canSubmitReports?: boolean;
   /** Guided / Quick sweep mode switcher, shown under the scanner top bar. */
   modeSwitcher?: ReactNode;
   /** True while the sweep is in Quick Camera Check mode. */
@@ -517,14 +490,14 @@ export function CameraAssistScreen({
   }, []);
   const [message, setMessage] = useState('');
   const [infoOpen, setInfoOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [panningTooFast, setPanningTooFast] =
     useState(false);
   const [modeTrackWidth, setModeTrackWidth] = useState(0);
   const [bottomPanelHeight, setBottomPanelHeight] =
     useState(0);
 
-  const scanTopLimit =
-    insets.top + (modeSwitcher ? 145 : 72);
+  const scanTopLimit = insets.top + 118;
   const scanBottomLimit =
     viewportHeight -
     Math.max(insets.bottom + 6, 12) -
@@ -576,30 +549,45 @@ export function CameraAssistScreen({
     [viewportHeight, viewportWidth],
   );
 
+  const scannerGeomRef = useRef({
+    viewportWidth,
+    viewportHeight,
+    scannerCenterY,
+    scannerScale,
+  });
+  scannerGeomRef.current = {
+    viewportWidth,
+    viewportHeight,
+    scannerCenterY,
+    scannerScale,
+  };
+
   const candidateIsInsideScanner = useCallback(
     (
       candidate: OpticalCandidate,
       sourceWidth: number,
       sourceHeight: number,
     ) => {
-      const point = projectCandidate(
-        candidate,
-        sourceWidth,
-        sourceHeight,
+      const geom = scannerGeomRef.current;
+      const safeWidth = Math.max(1, sourceWidth);
+      const safeHeight = Math.max(1, sourceHeight);
+      const scale = Math.max(
+        geom.viewportWidth / safeWidth,
+        geom.viewportHeight / safeHeight,
       );
-      const dx = point.x - viewportWidth / 2;
-      const dy = point.y - scannerCenterY;
-      const radius = SCAN_SIZE * 0.49 * scannerScale;
+      const renderedWidth = safeWidth * scale;
+      const renderedHeight = safeHeight * scale;
+      const offsetX = (geom.viewportWidth - renderedWidth) / 2;
+      const offsetY = (geom.viewportHeight - renderedHeight) / 2;
+      const x = offsetX + candidate.x * renderedWidth;
+      const y = offsetY + candidate.y * renderedHeight;
+      const dx = x - geom.viewportWidth / 2;
+      const dy = y - geom.scannerCenterY;
+      const radius = SCAN_SIZE * 0.49 * geom.scannerScale;
 
       return dx * dx + dy * dy <= radius * radius;
     },
-    [
-      projectCandidate,
-      scannerCenterY,
-      scannerScale,
-      viewportHeight,
-      viewportWidth,
-    ],
+    [],
   );
 
   const pulse = useRef(new Animated.Value(0)).current;
@@ -736,7 +724,9 @@ export function CameraAssistScreen({
         position === 'back' && torchOn ? 'on' : 'off'
       } detector=connected-components`,
     );
-  }, [mode, position, torchOn]);
+    // Torch changes must not reset tracking or restart the camera session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, position]);
 
   const onAnalysis = useCallback(
     (analysis: OpticalFrameAnalysis) => {
@@ -1256,7 +1246,7 @@ export function CameraAssistScreen({
         sourceHeight: analysis.sourceHeight,
         tooBrightForIr: analysis.tooBrightForIr,
       };
-      setState(next);
+      setState(current => (opticalHudChanged(current, next) ? next : current));
 
       // HUD only: reuse the existing EFF rapid-pan check so the user sees
       // when the phone is moving too fast for the reticle lock to settle.
@@ -1435,14 +1425,13 @@ export function CameraAssistScreen({
   const selectLens = () => {
     setMode('lens');
     setPosition('back');
-    setTorchOn(false);
   };
 
   const selectIr = () => {
     setMode('ir');
-    setTorchOn(false);
-    // Camera position intentionally does not change. The user decides whether
-    // to try the front camera.
+    // Camera position and the steady torch stay as the user left them.
+    // The front camera has no torch, so the session turns the light off
+    // only while that camera is active.
   };
 
   const capture = async () => {
@@ -1633,13 +1622,13 @@ export function CameraAssistScreen({
         : 'Possible IR light source'
     : mode === 'lens'
       ? !torchOn
-        ? 'Passive lens scan'
+        ? 'Lens Glint'
         : state.ambient < 12
-          ? 'Move closer - return too dim'
-          : 'Sweep slowly'
+          ? 'Move closer'
+          : 'Lens Glint'
       : state.tooBrightForIr
-        ? 'Room is too bright for IR'
-        : 'Scan in a dark room';
+        ? 'Room is too bright'
+        : 'IR Check';
 
   const statusBody = state.visible
     ? mode === 'lens'
@@ -1683,17 +1672,10 @@ export function CameraAssistScreen({
         onPreviewReady={handlePreviewReady}
       />
 
-      {modeSwitcher ? (
-        <View
-          style={[styles.sweepModeBar, {top: insets.top + 70}]}>
-          {modeSwitcher}
-        </View>
-      ) : null}
-
       {cameraError ? (
         <View
           pointerEvents="none"
-          style={[styles.cameraErrorBanner, {top: insets.top + (modeSwitcher ? 130 : 72)}]}>
+          style={[styles.cameraErrorBanner, {top: insets.top + 118}]}>
           <Text style={styles.cameraErrorText}>
             {cameraError}
           </Text>
@@ -1701,8 +1683,6 @@ export function CameraAssistScreen({
       ) : null}
 
       <View style={[styles.topBar, {top: insets.top + 8}]}>
-        <BrandLogo size={40} style={styles.headerLogo} />
-
         <View
           style={styles.modeToggle}
           accessibilityRole="tablist"
@@ -1797,7 +1777,7 @@ export function CameraAssistScreen({
         accessibilityLiveRegion="polite"
         style={[
           styles.panHint,
-          {top: insets.top + (modeSwitcher ? 124 : 70)},
+          {top: insets.top + 118},
           {
             opacity: panHint,
             transform: [
@@ -2080,14 +2060,21 @@ export function CameraAssistScreen({
           );
         }}>
         <View style={styles.statusRow}>
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.statusTitle,
-              state.visible && {color: alertColor},
-            ]}>
-            {statusTitle}
-          </Text>
+          <View style={styles.statusCopy}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.statusTitle,
+                state.visible && {color: alertColor},
+              ]}>
+              {statusTitle}
+            </Text>
+            <Text style={styles.statusInstruction}>
+              {mode === 'lens'
+                ? 'Slowly pan the room. Look for tiny sparkles of reflected light.'
+                : 'Dim the lights and look for small bright points.'}
+            </Text>
+          </View>
           {displayedPhotos.length > 0 ? (
             <Pressable
               accessibilityRole="button"
@@ -2095,8 +2082,8 @@ export function CameraAssistScreen({
               onPress={() => setBatchOpen(true)}
               disabled={capturing}
               hitSlop={8}
-              style={{marginLeft: 'auto', minHeight: 32, justifyContent: 'center'}}>
-              <Text style={{color: '#f5f7fa', fontSize: 14, fontWeight: '600'}}>
+              style={styles.photoCount}>
+              <Text style={styles.photoCountText}>
                 {displayedPhotos.length === 1
                   ? '1 photo'
                   : displayedPhotos.length + ' photos'}
@@ -2110,20 +2097,14 @@ export function CameraAssistScreen({
             <Pressable
               onPress={() => setTorchOn(value => !value)}
               accessibilityRole="button"
-              accessibilityLabel="Toggle scan light"
+              accessibilityLabel={torchOn ? 'Turn scan light off' : 'Turn scan light on'}
               accessibilityState={{disabled: torchUnavailable || !torchSupported, selected: torchOn}}
               disabled={torchUnavailable || !torchSupported}
               style={[
-                styles.toolButton,
-                torchOn && styles.toolButtonOn,
+                styles.iconButton,
+                torchOn && styles.iconButtonOn,
               ]}>
-              <Text style={styles.toolText} numberOfLines={1}>
-                {torchUnavailable || !torchSupported
-                  ? 'Scan light unavailable'
-                  : torchOn
-                    ? 'Light on'
-                    : 'Turn on light'}
-              </Text>
+              <Text style={styles.iconButtonText}>{torchOn ? 'Light on' : 'Light'}</Text>
             </Pressable>
           ) : (
             <Pressable
@@ -2134,48 +2115,19 @@ export function CameraAssistScreen({
               }
               accessibilityRole="button"
               accessibilityLabel="Switch camera"
-              style={styles.toolButton}>
-              <Text style={styles.toolText} numberOfLines={1}>
-                USE {position === 'back' ? 'FRONT' : 'REAR'} CAMERA
+              style={styles.iconButton}>
+              <Text style={styles.iconButtonText}>
+                {position === 'back' ? 'Front camera' : 'Rear camera'}
               </Text>
             </Pressable>
           )}
 
           <Pressable
-            onPress={() => setSensitivity(value => nextSensitivity(value))}
+            onPress={() => setMoreOpen(true)}
             accessibilityRole="button"
-            accessibilityLabel="Change detection sensitivity"
-            style={styles.soundButton}>
-            <Text style={styles.soundButtonText}>
-              {sensitivityLabel(sensitivity)}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setSoundEnabled(value => !value)}
-            accessibilityRole="button"
-            accessibilityLabel={soundEnabled ? 'Turn sound off' : 'Turn sound on'}
-            style={[
-              styles.soundButton,
-              soundEnabled && styles.soundButtonOn,
-            ]}>
-            <Text style={styles.soundButtonText}>
-              {soundEnabled ? 'Sound on' : 'Sound off'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setInfoOpen(value => !value)}
-            accessibilityRole="button"
-            accessibilityLabel="Info and tips"
-            accessibilityState={{expanded: infoOpen}}
-            style={[
-              styles.soundButton,
-              infoOpen && styles.infoButtonOn,
-            ]}>
-            <Text style={styles.soundButtonText}>
-              {infoOpen ? 'Hide tips' : 'Tips'}
-            </Text>
+            accessibilityLabel="More camera options"
+            style={styles.iconButton}>
+            <Text style={styles.iconButtonText}>More</Text>
           </Pressable>
         </View>
 
@@ -2214,14 +2166,50 @@ export function CameraAssistScreen({
           loading={capturing}
         />
 
-        <Pressable
-          onPress={onDone}
-          accessibilityRole="button"
-          accessibilityLabel={doneLabel}
-          style={{minHeight: 44, alignItems: 'center', justifyContent: 'center'}}>
-          <Text style={{color: '#f2f6fa', fontSize: 15}}>{doneLabel}</Text>
-        </Pressable>
-
+        <Modal
+          transparent
+          animationType="fade"
+          visible={moreOpen}
+          onRequestClose={() => setMoreOpen(false)}>
+          <View style={styles.moreBackdrop}>
+            <View style={[styles.moreSheet, {paddingBottom: insets.bottom + 16}]}>
+              <Text style={styles.moreTitle}>More</Text>
+              <Pressable
+                onPress={() => setSensitivity(value => nextSensitivity(value))}
+                accessibilityRole="button"
+                accessibilityLabel="Change detection sensitivity"
+                style={styles.moreRow}>
+                <Text style={styles.moreRowText}>{sensitivityLabel(sensitivity)}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setSoundEnabled(value => !value)}
+                accessibilityRole="button"
+                accessibilityLabel={soundEnabled ? 'Turn sound off' : 'Turn sound on'}
+                style={styles.moreRow}>
+                <Text style={styles.moreRowText}>
+                  {soundEnabled ? 'Sound on' : 'Sound off'}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setMoreOpen(false);
+                  setInfoOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Info and tips"
+                style={styles.moreRow}>
+                <Text style={styles.moreRowText}>Tips</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setMoreOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close more options"
+                style={styles.moreRow}>
+                <Text style={styles.moreClose}>Done</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
 
         <Modal
           transparent
@@ -2237,7 +2225,7 @@ export function CameraAssistScreen({
             <View
               style={{
                 height: Math.min(viewportHeight * 0.4, 360),
-                backgroundColor: '#131b24',
+                backgroundColor: palette.panel,
                 borderTopLeftRadius: 22,
                 borderTopRightRadius: 22,
                 padding: 16,
@@ -2251,7 +2239,7 @@ export function CameraAssistScreen({
                 }}>
                 <Text
                   style={{
-                    color: '#fff',
+                    color: palette.text,
                     fontSize: 18,
                     fontWeight: 'bold',
                     flex: 1,
@@ -2266,7 +2254,7 @@ export function CameraAssistScreen({
                     justifyContent: 'center',
                   }}
                   onPress={() => setInfoOpen(false)}>
-                  <Text style={{color: '#55d6be', fontSize: 15}}>
+                  <Text style={{color: palette.accent, fontSize: 15}}>
                     Close
                   </Text>
                 </Pressable>
@@ -2318,7 +2306,6 @@ export function CameraAssistScreen({
         }}
         onDone={() => setBatchOpen(false)}
         onSubmitEvidence={onSubmitEvidence}
-        canSubmitReports={canSubmitReports}
         onDiscard={async () => {
           if (captureBusyRef.current) {
             throw new Error('A capture is still in progress.');
@@ -2334,6 +2321,8 @@ export function CameraAssistScreen({
     </View>
   );
 }
+
+const cameraFill = {flex: 1, width: '100%', height: '100%'} as const;
 
 const styles = StyleSheet.create({
   container: {
@@ -2608,18 +2597,67 @@ const styles = StyleSheet.create({
     right: 14,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(85,214,190,0.30)',
-    backgroundColor: 'rgba(4,8,14,0.92)',
+    borderColor: palette.border,
+    backgroundColor: palette.panel,
     paddingHorizontal: 14,
-    paddingTop: 10,
+    paddingTop: 12,
     paddingBottom: 12,
   },
+  statusCopy: {flex: 1, paddingRight: 8},
+  statusInstruction: {
+    color: palette.muted,
+    fontSize: 14,
+    lineHeight: 19,
+    marginTop: 4,
+  },
+  photoCount: {minHeight: 32, justifyContent: 'center'},
+  photoCountText: {color: palette.text, fontSize: 14, fontWeight: '700'},
+  iconButton: {
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.panel2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  iconButtonOn: {
+    borderColor: palette.accent,
+    backgroundColor: '#E5F4EC',
+  },
+  iconButtonText: {color: palette.text, fontSize: 14, fontWeight: '800'},
+  moreBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(20,20,20,0.35)',
+  },
+  moreSheet: {
+    backgroundColor: palette.panel,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 16,
+  },
+  moreTitle: {
+    color: palette.text,
+    fontSize: 20,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  moreRow: {
+    minHeight: 48,
+    justifyContent: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: palette.border,
+  },
+  moreRowText: {color: palette.text, fontSize: 16, fontWeight: '700'},
+  moreClose: {color: palette.accent, fontSize: 16, fontWeight: '800'},
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   statusTitle: {
-    color: '#55d6be',
+    color: palette.text,
     fontSize: 18,
     lineHeight: 23,
     fontWeight: '900',

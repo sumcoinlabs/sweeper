@@ -120,15 +120,15 @@ describe('getStableDeviceId', () => {
 });
 
 describe('consent', () => {
-  it('loadConsent defaults true when file missing', async () => {
+  it('loadConsent defaults false when file missing', async () => {
     const consent = await loadConsent();
-    expect(consent).toBe(true);
+    expect(consent).toBe(false);
   });
 
-  it('loadConsent returns true when file is unreadable', async () => {
+  it('loadConsent returns false when file is unreadable', async () => {
     fileStore.set('some-other-path', 'invalid json');
     const consent = await loadConsent();
-    expect(consent).toBe(true);
+    expect(consent).toBe(false);
   });
 
   it('saveConsent(false) then loadConsent() is false', async () => {

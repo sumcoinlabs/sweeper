@@ -48,7 +48,6 @@ describe('in-sweep mode switching', () => {
     'BluetoothScreen',
     'ChecklistScreen',
     'SummaryScreen',
-    'CameraAssistScreen',
   ])('shows the Guided / Quick switcher on %s', screen => {
     const block = app.slice(app.indexOf('<' + screen));
     const end = block.indexOf('/>');

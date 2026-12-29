@@ -52,7 +52,7 @@ export function SummaryScreen({
     : 'No GPS location';
 
   const coordinateLabel = session.location
-    ? `${session.location.lat.toFixed(5)}, ${session.location.lng.toFixed(5)} · ±${Math.round(
+    ? `${session.location.lat.toFixed(5)}, ${session.location.lng.toFixed(5)} · ${Math.round(
         session.location.accuracy ?? 0,
       )} m`
     : '';

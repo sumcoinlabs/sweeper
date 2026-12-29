@@ -68,7 +68,6 @@ export function EvidenceBatchSheet({
   onDone,
   onDiscard,
   onSubmitEvidence,
-  canSubmitReports = true,
 }: {
   visible: boolean;
   photos: { path: string; createdAt: string }[];
@@ -77,7 +76,6 @@ export function EvidenceBatchSheet({
   onDiscard: () => Promise<void>;
   /** Guided describe + submit. When set, the sheet offers "Submit as evidence". */
   onSubmitEvidence?: (details: EvidenceDescription) => Promise<string>;
-  canSubmitReports?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -126,12 +124,10 @@ export function EvidenceBatchSheet({
         setStatus(message);
         setSubmitted(true);
       }
-    } catch (error) {
+    } catch {
       if (mountedRef.current) {
         setStatus(
-          !canSubmitReports || (error instanceof Error && /16 or older/.test(error.message))
-            ? 'Not submitted. Check "I am 16 or older" on the home screen first. Your photos stay on this device.'
-            : 'Not submitted. Check your connection and try again. Your photos stay on this device.',
+          'Not submitted. Check your connection and try again. Your photos stay on this device.',
         );
       }
     } finally {
@@ -276,15 +272,10 @@ export function EvidenceBatchSheet({
                       style={styles.noteInput}
                       accessibilityLabel="Optional note"
                     />
-                    {!canSubmitReports ? (
-                      <Text style={styles.status}>
-                        Check "I am 16 or older" on the home screen to submit reports.
-                      </Text>
-                    ) : null}
                     <PrimaryButton
                       title={busy ? 'Submitting…' : 'Submit as evidence'}
                       onPress={submitEvidence}
-                      disabled={busy || !described || !canSubmitReports}
+                      disabled={busy || !described}
                     />
                   </>
                 ) : null}

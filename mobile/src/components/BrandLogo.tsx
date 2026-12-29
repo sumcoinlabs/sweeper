@@ -58,6 +58,6 @@ export function BrandLogo({
 
 const styles = StyleSheet.create({
   image: {
-    backgroundColor: '#06141e',
+    backgroundColor: '#F6F4EF',
   },
 });

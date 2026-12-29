@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   bodyText: {
-    color: 'rgba(255, 255, 255, 0.78)',
+    color: palette.muted,
     fontSize: 16,
     lineHeight: 22,
   },

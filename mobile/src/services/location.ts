@@ -1,10 +1,18 @@
-import {PermissionsAndroid, Platform} from 'react-native';
+import {NativeModules, PermissionsAndroid, Platform} from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 import {reverseGeocode} from '@inoxialabs/react-native-nitro-location-geocoder';
 import type {LocationInfo} from '../types';
 
+/** Continue is allowed at this accuracy or better. Stored values stay in meters. */
 export const MAX_SWEEP_ACCURACY_METERS = 15;
-export const FIX_WINDOW_MS = 18000;
+/** Preferred lock. Settle early once a fix is this precise. */
+export const TARGET_SWEEP_ACCURACY_METERS = 5;
+/** Hard cap for the whole watch, including the refine window. */
+export const FIX_WINDOW_MS = 12000;
+/** Extra watch time after the first fix that meets MAX_SWEEP_ACCURACY_METERS. */
+export const REFINE_WINDOW_MS = 6000;
+const STABLE_SAMPLE_COUNT = 3;
+const STABLE_ACCURACY_DELTA_METERS = 1.5;
 
 Geolocation.setRNConfiguration({
   // Request permission explicitly so the location timeout does not run while
@@ -12,12 +20,29 @@ Geolocation.setRNConfiguration({
   skipPermissionRequests: true,
   authorizationLevel: 'whenInUse',
   enableBackgroundLocationUpdates: false,
-  locationProvider: 'auto',
+  // README: "auto" defaults to Android's LocationManager. Play Services uses
+  // the fused provider and PRIORITY_HIGH_ACCURACY when enableHighAccuracy is on.
+  locationProvider: 'playServices',
 });
 
 type NativeGeoError = {
   code?: number;
   message?: string;
+};
+
+export type GpsFix = {
+  lat: number;
+  lng: number;
+  accuracy: number;
+};
+
+export type LocationProgress = GpsFix & {
+  refining: boolean;
+  sampleCount: number;
+};
+
+type PreciseLocationNative = {
+  requestFullAccuracy?: () => Promise<boolean>;
 };
 
 async function requestLocationPermission(): Promise<boolean> {
@@ -44,6 +69,28 @@ async function requestLocationPermission(): Promise<boolean> {
   return result === PermissionsAndroid.RESULTS.GRANTED;
 }
 
+/**
+ * The geolocation library maps enableHighAccuracy to kCLLocationAccuracyBest,
+ * but it does not expose iOS temporary full accuracy. The Info.plist purpose
+ * key SweepPreciseLocation is requested through a small native module.
+ */
+async function requestIosFullAccuracy(): Promise<void> {
+  if (Platform.OS !== 'ios') {
+    return;
+  }
+  const native = NativeModules.SafeteedPreciseLocation as
+    | PreciseLocationNative
+    | undefined;
+  if (!native?.requestFullAccuracy) {
+    return;
+  }
+  try {
+    await native.requestFullAccuracy();
+  } catch {
+    // Reduced accuracy still produces a fix; the sweep gate handles coarse results.
+  }
+}
+
 function friendlyLocationError(error: unknown): Error {
   const source = error as NativeGeoError;
 
@@ -68,32 +115,58 @@ function friendlyLocationError(error: unknown): Error {
   return new Error(source?.message || 'Unable to get your current location.');
 }
 
+export function readingsHaveStabilized(accuracies: number[]): boolean {
+  if (accuracies.length < STABLE_SAMPLE_COUNT) {
+    return false;
+  }
+  const recent = accuracies.slice(-STABLE_SAMPLE_COUNT);
+  const min = Math.min(...recent);
+  const max = Math.max(...recent);
+  return max - min <= STABLE_ACCURACY_DELTA_METERS;
+}
+
+export function shouldSettleRefinedFix(options: {
+  bestAccuracy: number;
+  recentAccuracies: number[];
+  refineElapsedMs: number | null;
+}): boolean {
+  if (options.bestAccuracy <= TARGET_SWEEP_ACCURACY_METERS) {
+    return true;
+  }
+  if (options.bestAccuracy > MAX_SWEEP_ACCURACY_METERS) {
+    return false;
+  }
+  if (
+    options.refineElapsedMs != null &&
+    options.refineElapsedMs >= REFINE_WINDOW_MS
+  ) {
+    return true;
+  }
+  return readingsHaveStabilized(options.recentAccuracies);
+}
+
 async function getAccuratePosition(
   signal?: AbortSignal,
-): Promise<{
-  lat: number;
-  lng: number;
-  accuracy: number;
-}> {
+  onProgress?: (progress: LocationProgress) => void,
+): Promise<GpsFix> {
   return new Promise((resolve, reject) => {
-    let bestFix: {
-      lat: number;
-      lng: number;
-      accuracy: number;
-    } | null = null;
+    let bestFix: GpsFix | null = null;
     let lastError: unknown = null;
     let settled = false;
     let timerId: ReturnType<typeof setTimeout>;
+    let refineTimerId: ReturnType<typeof setTimeout> | null = null;
+    let refineStartedAt: number | null = null;
+    const recentAccuracies: number[] = [];
+    let sampleCount = 0;
 
-    function settle(value: {
-      lat: number;
-      lng: number;
-      accuracy: number;
-    } | Error) {
+    function settle(value: GpsFix | Error) {
       if (settled) return;
       settled = true;
       Geolocation.clearWatch(watchId);
       clearTimeout(timerId);
+      if (refineTimerId) {
+        clearTimeout(refineTimerId);
+      }
       if (signal) {
         signal.removeEventListener('abort', onAbort);
       }
@@ -107,6 +180,34 @@ async function getAccuratePosition(
     function onAbort() {
       if (settled) return;
       settle(new Error('Location capture was cancelled.'));
+    }
+
+    function publishProgress() {
+      if (!bestFix || !onProgress) {
+        return;
+      }
+      onProgress({
+        ...bestFix,
+        refining: bestFix.accuracy > TARGET_SWEEP_ACCURACY_METERS,
+        sampleCount,
+      });
+    }
+
+    function maybeSettle() {
+      if (!bestFix) {
+        return;
+      }
+      const refineElapsedMs =
+        refineStartedAt == null ? null : Date.now() - refineStartedAt;
+      if (
+        shouldSettleRefinedFix({
+          bestAccuracy: bestFix.accuracy,
+          recentAccuracies,
+          refineElapsedMs,
+        })
+      ) {
+        settle(bestFix);
+      }
     }
 
     if (signal?.aborted) {
@@ -125,6 +226,8 @@ async function getAccuratePosition(
         if (!Number.isFinite(accuracy) || accuracy < 0) {
           return;
         }
+        sampleCount += 1;
+        recentAccuracies.push(accuracy);
         if (!bestFix || accuracy < bestFix.accuracy) {
           bestFix = {
             lat: position.coords.latitude,
@@ -132,9 +235,20 @@ async function getAccuratePosition(
             accuracy,
           };
         }
-        if (accuracy <= MAX_SWEEP_ACCURACY_METERS) {
-          settle(bestFix);
+        publishProgress();
+
+        if (
+          bestFix.accuracy <= MAX_SWEEP_ACCURACY_METERS &&
+          refineStartedAt == null
+        ) {
+          refineStartedAt = Date.now();
+          refineTimerId = setTimeout(() => {
+            if (settled || !bestFix) return;
+            settle(bestFix);
+          }, REFINE_WINDOW_MS);
         }
+
+        maybeSettle();
       },
       error => {
         lastError = error;
@@ -147,6 +261,8 @@ async function getAccuratePosition(
         enableHighAccuracy: true,
         maximumAge: 0,
         distanceFilter: 0,
+        interval: 1000,
+        fastestInterval: 500,
       },
     );
 
@@ -163,7 +279,10 @@ async function getAccuratePosition(
   });
 }
 
-export async function detectLocation(signal?: AbortSignal): Promise<LocationInfo> {
+export async function detectLocation(
+  signal?: AbortSignal,
+  onProgress?: (progress: LocationProgress) => void,
+): Promise<LocationInfo> {
   let granted = false;
 
   try {
@@ -182,7 +301,13 @@ export async function detectLocation(signal?: AbortSignal): Promise<LocationInfo
     throw new Error('Location capture was cancelled.');
   }
 
-  const position = await getAccuratePosition(signal);
+  await requestIosFullAccuracy();
+
+  if (signal?.aborted) {
+    throw new Error('Location capture was cancelled.');
+  }
+
+  const position = await getAccuratePosition(signal, onProgress);
 
   if (signal?.aborted) {
     throw new Error('Location capture was cancelled.');
