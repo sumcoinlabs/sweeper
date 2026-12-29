@@ -8,7 +8,7 @@ import type {BonjourServiceFinding} from '../types';
 import {errorMessage, withTimeout} from './reliability';
 
 // scanFor(6 s) plus address resolution (5 s) plus margin.
-const BONJOUR_TYPE_TIMEOUT_MS = 15000;
+const BONJOUR_TYPE_TIMEOUT_MS = 4000;
 
 export type BonjourDiscovery = BonjourServiceFinding & {
   ipv4?: string;
