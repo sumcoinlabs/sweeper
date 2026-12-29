@@ -3,7 +3,6 @@
 
 import {
   analyzeOpticalLumaPlane,
-  analyzeOpticalBgr,
 } from '../src/services/lensCv';
 import {passesOpticalFilter} from '../src/services/opticalQuality';
 import {lockThresholds} from '../src/services/opticalLock';
@@ -28,26 +27,6 @@ function buildLumaImage(
   return pixels;
 }
 
-function buildBgrImage(
-  width: number,
-  height: number,
-  drawFn: (
-    pixels: Uint8Array,
-    w: number,
-    h: number,
-  ) => void,
-): Uint8Array {
-  const pixels = new Uint8Array(width * height * 3);
-  // Fill with base brightness (BGR)
-  for (let i = 0; i < pixels.length; i += 3) {
-    pixels[i] = 60;
-    pixels[i + 1] = 60;
-    pixels[i + 2] = 60;
-  }
-  drawFn(pixels, width, height);
-  return pixels;
-}
-
 function filledCircle(
   pixels: Uint8Array,
   w: number,
@@ -64,29 +43,6 @@ function filledCircle(
       const dy = y - cy;
       if (dx * dx + dy * dy <= radius * radius) {
         pixels[y * bpr + x] = brightness;
-      }
-    }
-  }
-}
-
-function filledCircleBgr(
-  pixels: Uint8Array,
-  w: number,
-  h: number,
-  cx: number,
-  cy: number,
-  radius: number,
-  brightness: number,
-): void {
-  for (let y = Math.max(0, cy - radius); y <= Math.min(h - 1, cy + radius); y++) {
-    for (let x = Math.max(0, cx - radius); x <= Math.min(w - 1, cx + radius); x++) {
-      const dx = x - cx;
-      const dy = y - cy;
-      if (dx * dx + dy * dy <= radius * radius) {
-        const offset = (y * w + x) * 3;
-        pixels[offset] = brightness;
-        pixels[offset + 1] = brightness;
-        pixels[offset + 2] = brightness;
       }
     }
   }
