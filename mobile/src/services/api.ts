@@ -217,6 +217,31 @@ export function buildReportPayload(
   return payload;
 }
 
+/** Derive MIME type from a file path based on its extension. */
+function mimeFromPath(path: string): string {
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  switch (ext) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'png':
+      return 'image/png';
+    case 'heic':
+      return 'image/heic';
+    case 'heif':
+      return 'image/heif';
+    case 'webp':
+      return 'image/webp';
+    default:
+      return 'image/jpeg';
+  }
+}
+
+/** Extract the file name from a path. */
+function nameFromPath(path: string): string {
+  return path.split('/').pop() ?? 'photo';
+}
+
 async function readJson(response: Response): Promise<any> {
   try {
     const text = await response.text();
@@ -285,9 +310,59 @@ export async function submitSweep(
     throw new Error('Safeteed returned an unexpected response.');
   }
 
+  // Upload session photos to the backend.
+  let photosKeptOnDevice = 0;
+  for (const photo of session.photos) {
+    try {
+      const ok = await uploadReportPhoto(
+        body.report_id,
+        {
+          uri: photo.path,
+          mimeType: mimeFromPath(photo.path),
+          fileName: nameFromPath(photo.path),
+        },
+        payload.reporter_token,
+      );
+      if (!ok) {
+        photosKeptOnDevice += 1;
+      }
+    } catch {
+      photosKeptOnDevice += 1;
+    }
+  }
+
   return {
     ...(body as SafeteedReportResponse),
     duplicate_reporter: Boolean(body.duplicate_reporter),
-    photosKeptOnDevice: session.photos.length,
+    photosKeptOnDevice,
   };
+}
+
+export async function uploadReportPhoto(
+  reportId: string,
+  photo: {uri: string; mimeType: string; fileName: string},
+  reporterToken: string,
+): Promise<boolean> {
+  if (!reportId) {
+    throw new Error('reportId is required.');
+  }
+  const formData = new FormData();
+  formData.append('photo', {
+    uri: photo.uri,
+    type: photo.mimeType,
+    name: photo.fileName,
+  });
+  formData.append('reporter_token', reporterToken);
+
+  const url = REPORTS_URL + '/' + reportId + '/photos';
+  const response = await fetch(url, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    return false;
+  }
+
+  return true;
 }

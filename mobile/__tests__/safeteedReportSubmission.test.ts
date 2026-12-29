@@ -244,7 +244,7 @@ describe('submitSweep', () => {
     const result = await submitSweep(
       baseSession({photos: [{path: '/tmp/a.jpg', createdAt: 'x'}]}),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [
       string,
       RequestInit,
@@ -263,7 +263,16 @@ describe('submitSweep', () => {
     expect(result.report_id).toBe(successBody.report_id);
     expect(result.duplicate_reporter).toBe(false);
     expect(result.property?.status).toBe('community_noted');
-    expect(result.photosKeptOnDevice).toBe(1);
+    expect(result.photosKeptOnDevice).toBe(0);
+
+    const [photoUrl, photoInit] = fetchMock.mock.calls[1] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(photoUrl).toBe(
+      'https://safeteed.com/sweeper-api/api/v1/reports/' + successBody.report_id + '/photos',
+    );
+    expect(photoInit.method).toBe('POST');
   });
 
   it('treats 200 duplicate_reporter responses as success', async () => {
