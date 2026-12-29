@@ -326,6 +326,11 @@ export function NetworkScreen({
             <Pressable
               onPress={() => setShowTechnicalDetails(!showTechnicalDetails)}
               accessibilityRole="button"
+              accessibilityLabel={
+                showTechnicalDetails
+                  ? 'Hide Technical details'
+                  : 'Show Technical details'
+              }
               accessibilityState={{expanded: showTechnicalDetails}}
               style={styles.technicalToggle}>
               <Text style={styles.technicalToggleText}>

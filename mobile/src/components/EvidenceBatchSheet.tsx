@@ -46,6 +46,7 @@ function ChipGroup({
             <Pressable
               key={option}
               accessibilityRole="button"
+              accessibilityLabel={option}
               accessibilityState={{selected}}
               onPress={() => onChange(selected ? '' : option)}
               style={[styles.chip, selected && styles.chipSelected]}>
