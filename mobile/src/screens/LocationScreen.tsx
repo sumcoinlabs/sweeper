@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Linking, Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
@@ -32,6 +32,17 @@ export function LocationScreen({
   const [location, setLocation] = useState<LocationInfo | null>(initial);
   const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState('');
+  const mountedRef = useRef(false);
+  const latestRequestIdRef = useRef(0);
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      controllerRef.current?.abort();
+    };
+  }, []);
 
   const area = useMemo(() => {
     if (!location) return '';
@@ -47,19 +58,30 @@ export function LocationScreen({
   const accurate =
     !!location &&
     Number.isFinite(location.accuracy) &&
-    (location.accuracy ?? Infinity) <= MAX_SWEEP_ACCURACY_METERS;
+    (location.accuracy ?? Infinity) <= MAX_SWEEP_ACCURACY_METERS &&
+    (location.accuracy ?? -1) >= 0;
+
+  const settingsHelpful = !!error && /permission|access is not available|accuracy/i.test(error);
 
   const capture = async () => {
     setLoading(true);
     setError('');
     setLocation(null);
+    latestRequestIdRef.current += 1;
+    const requestId = latestRequestIdRef.current;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
 
     try {
-      const found = await detectLocation();
+      const found = await detectLocation(controller.signal);
+      if (!mountedRef.current || requestId !== latestRequestIdRef.current) return;
       setLocation({...found, name: '', address: ''});
     } catch (e) {
+      if (!mountedRef.current || requestId !== latestRequestIdRef.current) return;
       setError(e instanceof Error ? e.message : 'Unable to get your location.');
     } finally {
+      if (!mountedRef.current || requestId !== latestRequestIdRef.current) return;
       setLoading(false);
     }
   };
@@ -100,9 +122,9 @@ export function LocationScreen({
             <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : null}
-        {error ? (
+        {settingsHelpful && (
           <SecondaryButton title="Open Settings" onPress={() => { void Linking.openSettings(); }} />
-        ) : null}
+        )}
 
         {location ? (
           <Card style={styles.locationCard}>
@@ -114,13 +136,17 @@ export function LocationScreen({
             </View>
             {area ? <Text style={styles.area}>{area}</Text> : null}
             <Text style={styles.coords}>
-              {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+              {accurate
+                ? `Location locked · ±${Math.round(location.accuracy ?? 0)} m`
+                : Number.isFinite(location.accuracy) && (location.accuracy ?? -1) >= 0
+                ? `Approximate location · ±${Math.round(location.accuracy ?? 0)} m`
+                : 'Approximate location'}
             </Text>
-            <Body>
-              Accuracy about {Math.round(location.accuracy ?? 0)} m · required:
-              {' '}
-              {MAX_SWEEP_ACCURACY_METERS} m or better
-            </Body>
+            {!accurate && (
+              <Body>
+                Needs {MAX_SWEEP_ACCURACY_METERS} m or better
+              </Body>
+            )}
             {!accurate && (
               <Body>
                 {Platform.OS === 'ios'

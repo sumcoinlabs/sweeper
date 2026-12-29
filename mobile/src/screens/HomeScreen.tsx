@@ -1,6 +1,16 @@
-import React from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useRef, useState} from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {BrandLogo} from '../components/BrandLogo';
+import {TapFingerHint} from '../components/TapFingerHint';
 import {
   Body,
   PrimaryButton,
@@ -8,6 +18,7 @@ import {
   Title,
   palette,
 } from '../components/ui';
+import {loadFirstRunTutorialSeen} from '../services/firstRunTutorial';
 import {HOME_START_LABEL} from '../services/sweepFlow';
 
 /**
@@ -24,25 +35,118 @@ export function HomeScreen({
   onReplayTutorial: () => void;
   onOpenSettings?: () => void;
 }) {
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [hintVisible, setHintVisible] = useState(false);
+  const entrance = useRef(new Animated.Value(0)).current;
+  const breathAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (!cancelled) setReduceMotion(value);
+    });
+    const sub = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      setReduceMotion,
+    );
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadFirstRunTutorialSeen().then(seen => {
+      if (!cancelled && !seen) {
+        setHintVisible(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      entrance.setValue(1);
+      return;
+    }
+    Animated.timing(entrance, {
+      toValue: 1,
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [reduceMotion]);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathAnim, {
+          toValue: 1.02,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(breathAnim, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    const id = setTimeout(() => loop.start(), 500);
+    return () => {
+      clearTimeout(id);
+      loop.stop();
+    };
+  }, [reduceMotion]);
+
+  const handleStart = () => {
+    setHintVisible(false);
+    onStart();
+  };
+
   return (
     <Screen>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
-        <View style={styles.brandRow}>
-          <BrandLogo size={44} />
-          <Text style={styles.brand}>SAFETEED</Text>
-        </View>
+        <Animated.View
+          style={{
+            opacity: entrance,
+            transform: [
+              {
+                translateY: entrance.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [12, 0],
+                }),
+              },
+            ],
+          }}>
+          <View style={styles.brandRow}>
+            <BrandLogo size={44} />
+            <Text style={styles.brand}>SAFETEED</Text>
+          </View>
 
-        <View style={styles.hero}>
-          <Title>Check a room for signs of hidden surveillance.</Title>
-          <Text style={styles.bodyText}>
-            Guided sweep: Wi-Fi, Bluetooth, lens and IR, then a physical check.
-          </Text>
-        </View>
+          <View style={styles.hero}>
+            <Title>Check a room for signs of hidden surveillance.</Title>
+            <Text style={styles.bodyText}>
+              Guided sweep: Wi-Fi, Bluetooth, lens and IR, then a physical check.
+            </Text>
+          </View>
+        </Animated.View>
 
         <View style={styles.cta}>
-          <PrimaryButton hero title={HOME_START_LABEL} onPress={onStart} />
+          <Animated.View style={{transform: [{scale: breathAnim}]}}>
+            <PrimaryButton hero title={HOME_START_LABEL} onPress={handleStart} />
+            {hintVisible && (
+              <View pointerEvents="none" style={styles.fingerHint}>
+                <TapFingerHint active={!reduceMotion} />
+              </View>
+            )}
+          </Animated.View>
         </View>
 
         <View style={styles.secondary}>
@@ -98,6 +202,14 @@ const styles = StyleSheet.create({
   cta: {
     marginTop: 10,
     marginBottom: 16,
+    position: 'relative',
+  },
+  fingerHint: {
+    position: 'absolute',
+    right: 8,
+    top: 28,
+    width: 84,
+    height: 104,
   },
   secondary: {
     marginTop: 12,
