@@ -16,6 +16,7 @@ import {submitSweep} from '../services/api';
 import {clearEvidenceCache} from '../services/evidenceCapture';
 import type {SweepSession} from '../types';
 import {calculateRisk} from '../utils/risk';
+import {formatAccuracyDistance} from '../services/accuracyDisplay';
 
 export function SummaryScreen({
   session,
@@ -23,7 +24,6 @@ export function SummaryScreen({
   onBack,
   onRestart,
   modeSwitcher,
-  canSubmitReports = true,
   onPhotosCleared,
 }: {
   session: SweepSession;
@@ -32,7 +32,6 @@ export function SummaryScreen({
   onRestart: () => void;
   /** Guided / Quick mode switcher rendered above the step content. */
   modeSwitcher?: ReactNode;
-  canSubmitReports?: boolean;
   onPhotosCleared?: () => void;
 }) {
   const risk = useMemo(() => calculateRisk(session), [session]);
@@ -61,16 +60,12 @@ export function SummaryScreen({
     : 'No GPS location';
 
   const coordinateLabel = session.location
-    ? `${session.location.lat.toFixed(5)}, ${session.location.lng.toFixed(5)} · ±${Math.round(
+    ? `${session.location.lat.toFixed(5)}, ${session.location.lng.toFixed(5)} · ${formatAccuracyDistance(
         session.location.accuracy ?? 0,
-      )} m`
+      )}`
     : '';
 
   const submit = async () => {
-    if (!canSubmitReports) {
-      setStatus('Check "I am 16 or older" on the home screen to submit reports.');
-      return;
-    }
     setSubmitting(true);
     setStatus('');
 
@@ -130,17 +125,11 @@ export function SummaryScreen({
           SD-card, or angled cameras still need a quick physical check.
         </Body>
 
-        {!canSubmitReports && (
-          <Text style={styles.status}>
-            Check "I am 16 or older" on the home screen to submit reports.
-          </Text>
-        )}
-
         <PrimaryButton
           title="Submit evidence"
           onPress={submit}
           loading={submitting}
-          disabled={!session.location || !canSubmitReports}
+          disabled={!session.location}
         />
 
         {status ? <Text style={styles.status}>{status}</Text> : null}
@@ -214,7 +203,7 @@ export function SummaryScreen({
 }
 
 const styles = StyleSheet.create({
-  journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
+  journey: {color: palette.accent, fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
   content: {paddingBottom: 48},
   location: {
     color: palette.text,

@@ -11,15 +11,16 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 export const palette = {
-  bg: '#0b1016',
-  panel: '#131b24',
-  panel2: '#192430',
-  text: '#f5f7fa',
-  muted: '#c3d0dc',
-  accent: '#55d6be',
-  warning: '#f4b860',
-  danger: '#ff6b6b',
-  border: '#263442',
+  bg: '#F6F4EF',
+  panel: '#FFFFFF',
+  panel2: '#EEEAE3',
+  text: '#141414',
+  muted: '#5C5852',
+  accent: '#0F7A4A',
+  warning: '#A15C07',
+  danger: '#B42318',
+  border: '#E4DDD2',
+  onAccent: '#FFFFFF',
 };
 
 export function Screen({children}: PropsWithChildren) {
@@ -72,7 +73,7 @@ export function PrimaryButton({
         (disabled || loading) && styles.disabled,
         pressed && styles.pressed,
       ]}>
-      {loading ? <ActivityIndicator color="#08110f" /> : <Text style={[styles.primaryButtonText, hero && styles.primaryButtonTextHero]}>{title}</Text>}
+      {loading ? <ActivityIndicator color={palette.onAccent} /> : <Text style={[styles.primaryButtonText, hero && styles.primaryButtonTextHero]}>{title}</Text>}
     </Pressable>
   );
 }
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     marginTop: 14,
   },
-  primaryButtonText: {fontSize: 16, fontWeight: '800', color: '#07110f'},
+  primaryButtonText: {fontSize: 16, fontWeight: '800', color: palette.onAccent},
   primaryButtonHero: {
     minHeight: 64,
     borderRadius: 18,

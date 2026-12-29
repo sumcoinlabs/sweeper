@@ -13,7 +13,8 @@ jest.mock('react-native-file-access', () => ({
 }));
 
 import { PrimaryButton } from '../src/components/ui';
-import { ConsentGate, loadConsent } from '../src/components/ConsentGate';
+import { loadConsent } from '../src/components/ConsentGate';
+import { OnboardingScreen } from '../src/screens/OnboardingScreen';
 
 let renderer: ReactTestRenderer.ReactTestRenderer | null = null;
 
@@ -101,43 +102,28 @@ describe('PrimaryButton', () => {
   });
 });
 
-describe('ConsentGate', () => {
-  it('checked state shows checkbox and helper text', () => {
-    const onChange = jest.fn();
+describe('Onboarding age checkbox', () => {
+  it('starts pre-checked and unchecking disables Get started', () => {
     renderer = createRenderer(
-      <ConsentGate confirmed16Plus onChange={onChange} />
+      <OnboardingScreen startAtAge onComplete={() => undefined} />
     );
     const cb = renderer.root.findAll(n => n.props.testID === 'consent-checkbox' && typeof n.props.onPress === 'function');
-    const hostCheckboxes = renderer.root.findAll(n => (n.type as unknown) === 'View' && n.props.accessibilityRole === 'checkbox');
-    expect(hostCheckboxes).toHaveLength(1);
     expect(cb[0].props.accessibilityLabel).toBe('I am 16 or older');
     expect(cb[0].props.accessibilityState?.checked).toBe(true);
-    const helper = renderer.root.findByProps({ testID: 'consent-helper' });
-    expect(helper.props.children).toBe('Required to submit reports. You can still scan.');
     act(() => {
       cb[0].props.onPress();
     });
-    expect(onChange).toHaveBeenCalledWith(false);
-  });
-
-  it('unchecked state shows blocked and helper, pressing calls onChange(true)', () => {
-    const onChange = jest.fn();
-    renderer = createRenderer(
-      <ConsentGate confirmed16Plus={false} onChange={onChange} />
-    );
     expect(renderer.root.findByProps({ testID: 'consent-blocked' })).toBeDefined();
-    expect(renderer.root.findByProps({ testID: 'consent-helper' })).toBeDefined();
-    const cb = renderer.root.findAll(n => n.props.testID === 'consent-checkbox' && typeof n.props.onPress === 'function');
-    act(() => {
-      cb[0].props.onPress();
-    });
-    expect(onChange).toHaveBeenCalledWith(true);
+    const start = renderer.root.findAll(
+      n => n.props.accessibilityLabel === 'Get started' && typeof n.props.onPress === 'function',
+    )[0];
+    expect(start.props.disabled).toBe(true);
   });
 });
 
 describe('loadConsent', () => {
-  it('returns true when file does not exist', async () => {
-    expect(await loadConsent()).toBe(true);
+  it('returns false when file does not exist', async () => {
+    expect(await loadConsent()).toBe(false);
   });
 
   it('returns false when file exists with confirmed16Plus false', async () => {

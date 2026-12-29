@@ -81,18 +81,17 @@ describe('NetworkScreen consumer summary', () => {
     });
 
     const text = getAllText(tree!);
-    expect(text).toContain('worth a closer look');
+    expect(text).toContain('1 device is worth a closer look');
+    expect(text).not.toContain('device(s)');
     expect(text).not.toContain('NETWORK VIDEO FINDING');
-    expect(text).not.toContain('Multicast DNS-SD');
-    expect(text).not.toContain('EXPORT FINDINGS');
-    expect(text).not.toContain('Export findings');
-    expect(text).not.toContain('Step 1: Scan this room');
+    expect(text).not.toContain('strong video matches');
+    expect(text).toContain('Continue to Bluetooth');
     await act(async () => {
       tree!.unmount();
     });
   });
 
-  it('toggles Technical details and reveals technical content', async () => {
+  it('shows the flagged device name, address, and reason when tapped', async () => {
     let tree: ReactTestRenderer.ReactTestRenderer;
     act(() => {
       tree = ReactTestRenderer.create(
@@ -103,25 +102,24 @@ describe('NetworkScreen consumer summary', () => {
     });
 
     const textBefore = getAllText(tree!);
-    expect(textBefore).not.toContain('NETWORK VIDEO FINDING');
+    expect(textBefore).toContain('camera-local');
+    expect(textBefore).toContain('192.168.1.10');
+    expect(textBefore).not.toContain('Why this was flagged');
 
-    const toggleNode = tree!.root
-      .findAll(
-        node =>
-          node.props.accessibilityRole === 'button' &&
-          typeof node.props.onPress === 'function' &&
-          node.findAllByType(Text).some(t => flatten(t.props.children).includes('Technical details')),
-      )
-      .pop();
-
-    expect(toggleNode).toBeTruthy();
+    const deviceRow = tree!.root.findAll(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.onPress === 'function' &&
+        String(node.props.accessibilityLabel || '').includes('192.168.1.10'),
+    )[0];
+    expect(deviceRow).toBeTruthy();
     act(() => {
-      (toggleNode as any).props.onPress();
+      deviceRow.props.onPress();
     });
 
     const textAfter = getAllText(tree!);
-    expect(textAfter).toContain('NETWORK VIDEO FINDING');
-    // Multicast card only appears after a live scan, so it is not asserted here.
+    expect(textAfter).toContain('Why this was flagged');
+    expect(textAfter).toContain('video-streaming protocol');
     await act(async () => {
       tree!.unmount();
     });

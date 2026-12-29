@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {Platform, StatusBar, StyleSheet, View} from 'react-native';
+import {StatusBar, StyleSheet, View} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {HomeScreen} from './src/screens/HomeScreen';
 import {LocationScreen} from './src/screens/LocationScreen';
@@ -8,6 +8,7 @@ import {BluetoothScreen} from './src/screens/BluetoothScreen';
 import {ChecklistScreen} from './src/screens/ChecklistScreen';
 import {CameraAssistScreen} from './src/screens/CameraAssistScreen';
 import {SummaryScreen} from './src/screens/SummaryScreen';
+import {OnboardingScreen} from './src/screens/OnboardingScreen';
 import type {SweepSession, SweepStep} from './src/types';
 import {DEFAULT_CHECKLIST} from './src/utils/checklist';
 import {clearEvidenceCache} from './src/services/evidenceCapture';
@@ -15,9 +16,11 @@ import {submitSweep} from './src/services/api';
 import type {EvidenceDescription} from './src/components/EvidenceBatchSheet';
 import {FirstRunTutorial} from './src/components/FirstRunTutorial';
 import {SweepModeSwitcher} from './src/components/SweepModeSwitcher';
-import {ConsentGate, useConsent} from './src/components/ConsentGate';
+import {loadOnboardingState} from './src/components/ConsentGate';
+import {BrandLogo} from './src/components/BrandLogo';
 import {getStableDeviceId} from './src/auth/deviceId';
 import {AccountSettings} from './src/screens/AccountSettings';
+import {palette} from './src/components/ui';
 import {
   isGuidedStep,
   quickCameraDoneTarget,
@@ -51,8 +54,10 @@ export default function App() {
   const [guidedResumeStep, setGuidedResumeStep] = useState<GuidedStep>('location');
   const [tutorialReplayKey, setTutorialReplayKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [gateReady, setGateReady] = useState(false);
+  const [onboardingComplete, setOnboardingComplete] = useState(false);
+  const [startOnboardingAtAge, setStartOnboardingAtAge] = useState(false);
   const stableDeviceIdRef = useRef<string>('');
-  const {confirmed16Plus, setConfirmed16Plus} = useConsent();
 
   useEffect(() => {
     getStableDeviceId().then(id => {
@@ -61,15 +66,28 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadOnboardingState().then(state => {
+      if (cancelled) {
+        return;
+      }
+      setOnboardingComplete(state.complete);
+      // A stored "not confirmed" reopens the mandatory age screen.
+      setStartOnboardingAtAge(state.previouslyDeclined);
+      setGateReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // The session lives in memory, so evidence left by a previous run is unused.
   useEffect(() => {
     void clearEvidenceCache().catch(() => undefined);
   }, []);
 
   const submitEvidenceFromCamera = async (details: EvidenceDescription) => {
-    if (!confirmed16Plus) {
-      throw new Error('Check "I am 16 or older" on the home screen to submit reports.');
-    }
     const description = [
       'Where: ' + details.spot,
       'Looked like: ' + details.look,
@@ -108,6 +126,9 @@ export default function App() {
   };
 
   const startSweep = () => {
+    if (!onboardingComplete) {
+      return;
+    }
     setSweepMode('guided');
     setGuidedResumeStep('location');
     setStep('location');
@@ -148,24 +169,43 @@ export default function App() {
     setStep(next);
   };
 
+  if (!gateReady) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" />
+        <View style={styles.boot} testID="onboarding-boot">
+          <BrandLogo size={72} />
+        </View>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (!onboardingComplete) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" />
+        <OnboardingScreen
+          startAtAge={startOnboardingAtAge}
+          onComplete={() => {
+            setOnboardingComplete(true);
+            setStep('home');
+          }}
+        />
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={step === 'camera' ? 'light-content' : 'dark-content'} />
       {step === 'home' && showSettings ? (
         <AccountSettings onBack={() => setShowSettings(false)} />
       ) : step === 'home' ? (
-        <View style={styles.homeWrap}>
-          <View style={styles.homeScreen}>
-            <HomeScreen
-              onStart={startSweep}
-              onReplayTutorial={() => setTutorialReplayKey(key => key + 1)}
-              onOpenSettings={() => setShowSettings(true)}
-            />
-          </View>
-          <View style={styles.consentWrap}>
-            <ConsentGate confirmed16Plus={confirmed16Plus} onChange={setConfirmed16Plus} />
-          </View>
-        </View>
+        <HomeScreen
+          onStart={startSweep}
+          onReplayTutorial={() => setTutorialReplayKey(key => key + 1)}
+          onOpenSettings={() => setShowSettings(true)}
+        />
       ) : null}
       {step === 'location' && (
         <LocationScreen
@@ -220,14 +260,10 @@ export default function App() {
           doneLabel={
             sweepMode === 'quick' ? 'Back to Guided Room Sweep' : 'Next: Physical Check'
           }
-          modeSwitcher={
-            <SweepModeSwitcher mode={sweepMode} onChange={changeSweepMode} />
-          }
           onPhoto={photo => setSession(current => ({...current, photos: [...current.photos, photo]}))}
           photos={session.photos}
           onDiscardPhotos={() => setSession(current => ({...current, photos: []}))}
           onSubmitEvidence={submitEvidenceFromCamera}
-          canSubmitReports={confirmed16Plus}
           onDone={leaveCamera}
         />
       )}
@@ -238,7 +274,6 @@ export default function App() {
           onNotes={notes => setSession(current => ({...current, notes}))}
           onBack={() => goGuided('checklist')}
           onRestart={restart}
-          canSubmitReports={confirmed16Plus}
           onPhotosCleared={() => setSession(current => ({...current, photos: []}))}
         />
       )}
@@ -248,11 +283,10 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  homeWrap: {flex: 1, backgroundColor: '#0b1016'},
-  homeScreen: {flex: 1},
-  consentWrap: {
-    paddingHorizontal: 16,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 8,
-    backgroundColor: '#0b1016',
+  boot: {
+    flex: 1,
+    backgroundColor: palette.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -5,7 +5,28 @@ import Geolocation, {
   type GeolocationError,
   type GeolocationResponse,
 } from '@react-native-community/geolocation';
-import { detectLocation, FIX_WINDOW_MS } from '../src/services/location';
+import {
+  detectLocation,
+  FIX_WINDOW_MS,
+  REFINE_WINDOW_MS,
+} from '../src/services/location';
+
+jest.mock('../src/services/accuracyDisplay', () => {
+  const actual = jest.requireActual('../src/services/accuracyDisplay');
+  return {
+    ...actual,
+    getDeviceLocale: () => 'de-DE',
+    formatAccuracyDistance: (meters: number, locale?: string) =>
+      actual.formatAccuracyDistance(meters, locale ?? 'de-DE'),
+    locationLockLabel: (
+      meters: number | undefined,
+      accurate: boolean,
+      locale?: string,
+    ) => actual.locationLockLabel(meters, accurate, locale ?? 'de-DE'),
+    accuracyRequirementLabel: (meters: number, locale?: string) =>
+      actual.accuracyRequirementLabel(meters, locale ?? 'de-DE'),
+  };
+});
 import { LocationScreen } from '../src/screens/LocationScreen';
 import type { LocationInfo } from '../src/types';
 
@@ -183,8 +204,8 @@ afterEach(async () => {
 });
 
 describe('detectLocation accuracy', () => {
-  it.each([0, 8, 15])(
-    'accepts a %s m fix immediately and stops the watch',
+  it.each([0, 5])(
+    'accepts a %s m target fix immediately and stops the watch',
     async accuracy => {
       const { promise } = await start();
       emit(accuracy);
@@ -193,6 +214,31 @@ describe('detectLocation accuracy', () => {
       expect(jest.getTimerCount()).toBe(0);
     },
   );
+
+  it.each([8, 15])(
+    'keeps refining after the first acceptable %s m fix',
+    async accuracy => {
+      const { promise } = await start();
+      let settled = false;
+      void promise.then(() => {
+        settled = true;
+      });
+      emit(accuracy);
+      await flush();
+      expect(settled).toBe(false);
+      jest.advanceTimersByTime(REFINE_WINDOW_MS);
+      await expect(promise).resolves.toMatchObject({ accuracy });
+      expect(clearWatch).toHaveBeenCalledWith(1);
+    },
+  );
+
+  it('takes a tighter fix that arrives during the refine window', async () => {
+    const { promise } = await start();
+    emit(12);
+    emit(4);
+    await expect(promise).resolves.toMatchObject({ accuracy: 4 });
+    expect(clearWatch).toHaveBeenCalledWith(1);
+  });
 
   it.each([15.1, 30, 50, 80])(
     'waits the full window before returning a coarse %s m fix',
@@ -282,7 +328,7 @@ describe('LocationScreen', () => {
     const onContinue = jest.fn();
     await renderScreen(locationInfo(15), onContinue);
     expect(renderedText()).toContain('READY');
-    expect(renderedText()).toContain('Location locked · ±15 m');
+    expect(renderedText()).toContain('Location locked · 15 m');
     expect(continueButton().props.disabled).toBe(false);
     await act(async () => {
       continueButton().props.onPress();
@@ -316,7 +362,7 @@ describe('LocationScreen', () => {
     });
     const text = renderedText();
     expect(text).toContain('NEEDS BETTER FIX');
-    expect(text).toContain('Approximate location · ±80 m');
+    expect(text).toContain('Approximate location · 80 m');
     expect(text).not.toContain('43.615');
     expect(text).not.toContain('-116.202');
     expect(continueButton().props.disabled).toBe(true);
@@ -396,10 +442,10 @@ describe('LocationScreen', () => {
     expect(clearWatch).toHaveBeenCalledTimes(1);
     expect(watch).toHaveBeenCalledTimes(2);
     await act(async () => {
-      emit(8);
+      emit(4);
       await flush();
     });
-    expect(renderedText()).toContain('Location locked · ±8 m');
+    expect(renderedText()).toContain('Location locked · 4 m');
     expect(renderedText()).not.toContain('cancelled');
   });
 });

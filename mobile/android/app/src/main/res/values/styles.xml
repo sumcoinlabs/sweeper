@@ -4,10 +4,10 @@
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
-        <!-- Dark navy window so no white shows behind safe areas or the gesture bar. -->
-        <item name="android:windowBackground">#0B1016</item>
-        <item name="android:statusBarColor">#0B1016</item>
-        <item name="android:navigationBarColor">#0B1016</item>
+        <item name="android:windowBackground">#F6F4EF</item>
+        <item name="android:statusBarColor">#F6F4EF</item>
+        <item name="android:navigationBarColor">#F6F4EF</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
 </resources>

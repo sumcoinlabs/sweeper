@@ -199,9 +199,9 @@ export function BluetoothScreen({
               subtitle="Walk slowly around the room while the beacon pulses. Safeteed is listening in every direction; it does not pretend to know a compass direction."
               countText={`${count} advertiser${count === 1 ? '' : 's'} heard`}
               progress={scanProgress}
-              primary="#58D6C0"
-              secondary="#5AA8FF"
-              tertiary="#A984FF"
+              primary="#0F7A4A"
+              secondary="#0F7A4A"
+              tertiary="#5C5852"
             />
 
             <View style={styles.tipStrip}>
@@ -274,7 +274,7 @@ export function BluetoothScreen({
               <StatTile
                 value={recognizedLabels.length}
                 label={recognizedLabels.length === 1 ? 'named device' : 'named devices'}
-                accent="#58D6C0"
+                accent="#0F7A4A"
               />
               <StatTile
                 value={unclassifiedCount}
@@ -406,7 +406,7 @@ export function BluetoothScreen({
 }
 
 const styles = StyleSheet.create({
-  journey: {color: '#58D6C0', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
+  journey: {color: '#0F7A4A', fontSize: 12, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6},
   subtleAgain: {alignSelf: 'center', paddingVertical: 12, minHeight: 44, justifyContent: 'center'},
   subtleAgainText: {color: '#c3d0dc', fontSize: 14, fontWeight: '600'},
   content: {paddingTop: 10, paddingBottom: 48},
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#211B18',
   },
   clearSummary: {
-    borderColor: '#58D6C0',
+    borderColor: '#0F7A4A',
     backgroundColor: '#101D22',
   },
   statusRow: {flexDirection: 'row', gap: 14, alignItems: 'center'},
@@ -447,7 +447,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   statusOrbClear: {
-    borderColor: '#58D6C0',
+    borderColor: '#0F7A4A',
     backgroundColor: '#12312C',
   },
   statusOrbCaution: {
@@ -457,7 +457,7 @@ const styles = StyleSheet.create({
   statusSymbol: {color: '#F6F8FB', fontSize: 28, fontWeight: '900'},
   statusCopy: {flex: 1},
   cautionHeading: {color: '#FFB84D', fontSize: 22, fontWeight: '900'},
-  clearHeading: {color: '#58D6C0', fontSize: 22, fontWeight: '900'},
+  clearHeading: {color: '#0F7A4A', fontSize: 22, fontWeight: '900'},
   context: {
     color: '#A6B3C4',
     fontSize: 13,
@@ -520,7 +520,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#3A3A43',
   },
-  actionTitle: {color: '#58D6C0', fontWeight: '900', marginBottom: 3},
+  actionTitle: {color: '#0F7A4A', fontWeight: '900', marginBottom: 3},
   limitCard: {backgroundColor: '#151728', borderColor: '#36305A'},
   limitTitle: {color: '#C7B8FF', fontWeight: '900', marginBottom: 5},
 });

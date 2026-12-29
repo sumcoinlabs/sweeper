@@ -1,9 +1,6 @@
 // Copyright (c) 2026 Sumtoshi. All rights reserved. This code is not to be distributed.
 import {NetworkInfo} from 'react-native-network-info';
-import {
-  NETWORK_PROBE_TIMEOUT_MS,
-  NETWORK_SCAN_CONCURRENCY,
-} from '../config';
+import {NETWORK_PROBE_TIMEOUT_MS} from '../config';
 import type {
   BonjourServiceFinding,
   NetworkAssessment,
@@ -25,6 +22,9 @@ import {capUncorroboratedScore} from './detectionGuards';
 import {discoverOnvif} from './onvifScanner';
 import {scanMdnsMulticast} from './mdnsMulticastScanner';
 import {isCameraMdnsService} from './mdnsClassification';
+import {includesCameraHint} from './cameraHints';
+
+export {includesCameraHint};
 
 type Progress = {
   phase: 'icmp' | 'tcp' | 'fingerprint' | 'mdns' | 'ssdp';
@@ -78,12 +78,6 @@ const directCameraServiceTypes = new Set([
   '_vapix-https._tcp',
 ]);
 
-const cameraTextHints = [
-  'camera', 'ip camera', 'ipcam', 'network camera', 'nvr', 'dvr',
-  'onvif', 'axis', 'hikvision', 'dahua', 'reolink', 'amcrest',
-  'foscam', 'eufy', 'wyze', 'arlo', 'ring', 'ezviz', 'tapo',
-  'vstarcam', 'wansview', 'lorex', 'swann',
-];
 
 function isPrivateIpv4(ip: string): boolean {
   const parts = ip.split('.').map(Number);
@@ -109,10 +103,6 @@ function addSource(
   if (!sources.includes(source)) sources.push(source);
 }
 
-function includesCameraHint(text: string): boolean {
-  const lower = text.toLowerCase();
-  return cameraTextHints.some(hint => lower.includes(hint));
-}
 
 function httpFingerprint(
   port: number,

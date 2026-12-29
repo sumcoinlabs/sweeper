@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   tabTextSelected: {
-    color: '#07110f',
+    color: palette.onAccent,
     fontWeight: '800',
   },
   caption: {
