@@ -229,7 +229,7 @@ export function classifyNetworkConfidence(device: NetworkDevice): NetworkConfide
       nextSteps: [
         'Look around the room for a device from this maker, such as a clock, charger, doorbell or small camera.',
         'Use Lens Glint about 1–2 ft from suspicious objects, then repeat with IR Check in a dark room.',
-        'This is a clue to inspect, not proof of a hidden camera.',
+        'This is worth a closer look, but it is not proof of a hidden camera.',
       ],
       limitations: LIMITATIONS,
     };
