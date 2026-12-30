@@ -50,13 +50,13 @@ function proximityLabel(proximity: BleProximity): string {
 function evidenceLabel(device: BleDeviceFinding): string {
   switch (device.assessment.evidenceLevel) {
     case 'strong':
-      return 'Strong camera/security clue';
+      return 'Strong possible camera or security device';
     case 'moderate':
-      return 'Camera/security clue';
+      return 'Possible camera or security device';
     case 'weak':
-      return 'Weak camera/security clue';
+      return 'Possible camera or security signal';
     default:
-      return 'No camera-specific clue';
+      return 'No camera-specific signal';
   }
 }
 
@@ -253,7 +253,7 @@ export function BluetoothScreen({
                       ? `${cautions.length} Bluetooth caution${
                           cautions.length === 1 ? '' : 's'
                         }`
-                      : 'No camera Bluetooth clues — that is common'}
+                      : 'No camera Bluetooth signals — that is common'}
                   </Text>
 
                   <Text style={styles.context}>
@@ -364,10 +364,10 @@ export function BluetoothScreen({
                 <Body>{device.assessment.userSummary}</Body>
 
                 <View style={styles.actionBox}>
-                  <Text style={styles.actionTitle}>Follow the clue</Text>
+                  <Text style={styles.actionTitle}>Follow the signal</Text>
                   <Body>
                     Move around the room and check again. If this same
-                    camera/security clue repeatedly becomes very close near
+                    camera/security signal repeatedly becomes very close near
                     one object, inspect that object during the physical and
                     lens checks.
                   </Body>
