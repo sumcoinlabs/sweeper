@@ -263,7 +263,7 @@ describe('submitSweep', () => {
     expect(result.report_id).toBe(successBody.report_id);
     expect(result.duplicate_reporter).toBe(false);
     expect(result.property?.status).toBe('community_noted');
-    expect(result.photosKeptOnDevice).toBe(0);
+    expect(result.photosKeptOnDevice).toBe(1);
 
     const [photoUrl, photoInit] = fetchMock.mock.calls[1] as unknown as [
       string,
@@ -339,5 +339,33 @@ describe('submitSweep', () => {
       'Location is required.',
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the photo on the device after a successful upload attempt', async () => {
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/photos')) {
+        return jsonResponse(200, {ok: true});
+      }
+      return jsonResponse(201, successBody);
+    }) as unknown as typeof fetch;
+    const result = await submitSweep(
+      baseSession({photos: [{path: '/tmp/evidence.jpg', createdAt: 'x'}]}),
+    );
+    expect(result.report_id).toBe(successBody.report_id);
+    expect(result.photosKeptOnDevice).toBe(1);
+  });
+
+  it('keeps the photo on the device when upload fails', async () => {
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/photos')) {
+        return jsonResponse(500, {error: 'upload_failed'});
+      }
+      return jsonResponse(201, successBody);
+    }) as unknown as typeof fetch;
+    const result = await submitSweep(
+      baseSession({photos: [{path: '/tmp/evidence.jpg', createdAt: 'x'}]}),
+    );
+    expect(result.report_id).toBe(successBody.report_id);
+    expect(result.photosKeptOnDevice).toBe(1);
   });
 });

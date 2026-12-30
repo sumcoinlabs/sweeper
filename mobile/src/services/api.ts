@@ -314,7 +314,7 @@ export async function submitSweep(
   let photosKeptOnDevice = 0;
   for (const photo of session.photos) {
     try {
-      const ok = await uploadReportPhoto(
+      await uploadReportPhoto(
         body.report_id,
         {
           uri: photo.path,
@@ -323,12 +323,10 @@ export async function submitSweep(
         },
         payload.reporter_token,
       );
-      if (!ok) {
-        photosKeptOnDevice += 1;
-      }
     } catch {
-      photosKeptOnDevice += 1;
+      // upload failed silently
     }
+    photosKeptOnDevice += 1;
   }
 
   return {
