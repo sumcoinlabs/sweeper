@@ -274,7 +274,7 @@ function assessmentFor(
         ? `Possible ${vendor.label} camera/security device`
         : 'Possible camera/security device',
       userSummary:
-        'This Bluetooth device advertised a name that directly suggests camera, doorbell, monitor, or video-security hardware. That is a strong Bluetooth clue, but it does not prove the device is hidden or improperly placed.',
+        'This Bluetooth device advertised a name that directly suggests camera, doorbell, monitor, or video-security hardware. That is a strong Bluetooth signal, but it does not prove the device is hidden or improperly placed.',
       matchedVendor: vendor?.label,
       backendReview: true,
       bluetoothOnlyThreatEligible: false,
