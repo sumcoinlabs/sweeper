@@ -340,4 +340,18 @@ describe('submitSweep', () => {
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('keeps the photo on the device when upload fails but the report succeeds', async () => {
+    globalThis.fetch = jest.fn(async (url: string) => {
+      if (url.includes('/photos')) {
+        return jsonResponse(500, {error: 'upload_failed'});
+      }
+      return jsonResponse(201, successBody);
+    }) as unknown as typeof fetch;
+    const result = await submitSweep(
+      baseSession({photos: [{path: '/tmp/evidence.jpg', createdAt: 'x'}]}),
+    );
+    expect(result.report_id).toBe(successBody.report_id);
+    expect(result.photosKeptOnDevice).toBe(1);
+  });
 });
