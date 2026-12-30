@@ -90,7 +90,7 @@ export function RiskPill({score, label}: {score: number; label: string}) {
   const style = score >= 50 ? styles.riskHigh : score >= 25 ? styles.riskMedium : score >= 10 ? styles.riskLow : styles.riskClean;
   return (
     <View style={[styles.riskPill, style]}>
-      <Text style={styles.riskText}>{label.toUpperCase()} · {score}/100</Text>
+      <Text style={styles.riskText}>{label} · {score}/100</Text>
     </View>
   );
 }
@@ -137,7 +137,8 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   secondaryButton: {
-    minHeight: 52,
+    minHeight: 44,
+    minWidth: 44,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.border,
