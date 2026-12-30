@@ -92,7 +92,7 @@ export default function PropertyClaimScreen() {
         value={form[field]}
         onChangeText={(value) => handleChange(field, value)}
         keyboardType={keyboardType}
-        autoCapitalize="words"
+        autoCapitalize="none"
         accessibilityLabel={label}
         accessibilityRole="textbox"
       />
