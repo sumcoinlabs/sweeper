@@ -218,7 +218,7 @@ export function EvidenceMeter({
               styles.meterBar,
               {
                 backgroundColor:
-                  index < activeCount ? color : '#E4DDD2',
+                  index < activeCount ? color : '#C8C3B9',
               },
             ]}
           />
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   legendText: {
-    color: '#5C5852',
+    color: '#3D3B38',
     fontSize: 10,
   },
   statTile: {
