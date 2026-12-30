@@ -12,14 +12,14 @@ import {
 import { validateClaim, fetchClaimConfig, submitClaim } from '../services/claimsApi';
 
 const COLORS = {
-  primary: '#2A7F62',
-  primaryDark: '#1E5C47',
+  primary: '#0F7A4A',
+  primaryDark: '#0B5E37',
   error: '#D32F2F',
   text: '#1A1A1A',
   textSecondary: '#666666',
   border: '#D0D0D0',
-  background: '#FFFFFF',
-  inputBg: '#F5F5F5',
+  background: '#F6F4EF',
+  inputBg: '#FFFFFF',
 };
 
 const MIN_TOUCH_TARGET = 44;
@@ -94,7 +94,7 @@ export default function PropertyClaimScreen() {
         keyboardType={keyboardType}
         autoCapitalize="words"
         accessibilityLabel={label}
-        accessibilityRole="text"
+        accessibilityRole="textbox"
       />
       {errors[field] && (
         <Text style={styles.errorText} accessibilityLiveRegion="polite">
@@ -116,7 +116,7 @@ export default function PropertyClaimScreen() {
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 34 : 0}
     >
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text style={styles.title}>Property Claim</Text>
@@ -157,6 +157,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
+  },
+  card: {
+    backgroundColor: COLORS.inputBg,
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 16,
   },
   scrollContent: {
     padding: 20,
@@ -249,5 +255,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.primary,
     textAlign: 'center',
+  },
+  successSubtext: {
+    fontSize: 15,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    marginTop: 8,
   },
 });
