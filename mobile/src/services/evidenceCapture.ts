@@ -86,7 +86,7 @@ export async function storeEvidencePhoto(path: string): Promise<string> {
     }
     const match = /\.([a-zA-Z0-9]+)$/.exec(source);
     const candidate = match ? match[1].toLowerCase() : 'jpg';
-    const ext = ['jpg', 'jpeg', 'heic', 'png'].includes(candidate)
+    const ext = ['jpg', 'jpeg', 'heic', 'heif', 'png', 'webp'].includes(candidate)
       ? candidate
       : 'jpg';
     counter += 1;
