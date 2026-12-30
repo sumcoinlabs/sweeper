@@ -194,12 +194,12 @@ export function EvidenceMeter({
     level === 'strong'
       ? 'Strong device evidence'
       : level === 'moderate'
-        ? 'Camera/security clue'
+        ? 'Camera/security sign'
         : level === 'weak'
-          ? 'Weak clue'
+          ? 'Weak sign'
           : 'No camera-specific evidence';
 
-  const colors = ['#5AA8FF', '#A984FF', '#FFB84D'];
+  const colors = ['#0F7A4A', '#176B45', '#FFB84D'];
 
   return (
     <View style={styles.meter}>
@@ -218,7 +218,7 @@ export function EvidenceMeter({
               styles.meterBar,
               {
                 backgroundColor:
-                  index < activeCount ? color : '#263442',
+                  index < activeCount ? color : '#C8C3B9',
               },
             ]}
           />
@@ -226,7 +226,7 @@ export function EvidenceMeter({
       </View>
 
       <View style={styles.meterLegend}>
-        <Text style={styles.legendText}>clue</Text>
+        <Text style={styles.legendText}>sign</Text>
         <Text style={styles.legendText}>camera-related</Text>
         <Text style={styles.legendText}>strong</Text>
       </View>
@@ -237,7 +237,7 @@ export function EvidenceMeter({
 export function StatTile({
   value,
   label,
-  accent = '#5AA8FF',
+  accent = '#0F7A4A',
 }: {
   value: string | number;
   label: string;
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   legendText: {
-    color: '#708095',
+    color: '#3D3B38',
     fontSize: 10,
   },
   statTile: {
