@@ -188,7 +188,7 @@ export function NetworkScreen({
                 {cautions.length > 0
                   ? `Safeteed checked ${devices.length} device${
                       devices.length === 1 ? '' : 's'
-                    } on this network. A camera service is a clue to inspect, not proof of a hidden camera.`
+                    } on this network. A camera service is a reason to take a closer look, not proof of a hidden camera.`
                   : `Safeteed checked ${devices.length} device${
                       devices.length === 1 ? '' : 's'
                     } on this network. Wi-Fi cannot see cameras that are offline or on another network.`}
@@ -199,16 +199,20 @@ export function NetworkScreen({
               const assessment = assessmentFor(device);
               const confidence = classifyNetworkConfidence(device);
               const open = openIp === device.ip;
+              const displayName = deviceName(device);
+              const isIpOnly = displayName === device.ip;
+              const metaText = [confidence.vendor, isIpOnly ? undefined : device.ip].filter(Boolean).join(' · ');
+              const a11yLabel = isIpOnly ? displayName : `${displayName}, ${device.ip}`;
               return (
                 <Pressable
                   key={device.ip}
                   accessibilityRole="button"
-                  accessibilityLabel={`${deviceName(device)}, ${device.ip}`}
+                  accessibilityLabel={a11yLabel}
                   onPress={() => setOpenIp(open ? null : device.ip)}>
                   <Card style={styles.deviceCard}>
-                    <Text style={styles.deviceName}>{deviceName(device)}</Text>
+                    <Text style={styles.deviceName}>{displayName}</Text>
                     <Text style={styles.deviceMeta}>
-                      {[confidence.vendor, device.ip].filter(Boolean).join(' · ')}
+                      {metaText}
                     </Text>
                     {open ? (
                       <View style={styles.detail}>
