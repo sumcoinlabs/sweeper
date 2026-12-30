@@ -90,11 +90,9 @@ describe('storeEvidencePhoto', () => {
   });
 
   it('passes through file:// prefixed paths', async () => {
-    (FileSystem.exists as jest.Mock).mockResolvedValue(false);
-    (FileSystem.mkdir as jest.Mock).mockResolvedValue(undefined);
-    (FileSystem.mv as jest.Mock).mockResolvedValue(undefined);
     const result = await storeEvidencePhoto('file:///data/photo.webp');
     expect(result).toContain('.webp');
+    // cleanPath strips the file:// prefix, so mv receives the cleaned path
     expect((FileSystem.mv as jest.Mock).mock.calls[0][0]).toBe(
       '/data/photo.webp',
     );
