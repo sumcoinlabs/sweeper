@@ -201,8 +201,13 @@ export function NetworkScreen({
               const open = openIp === device.ip;
               const displayName = deviceName(device);
               const isIpOnly = displayName === device.ip;
-              const metaText = [confidence.vendor, isIpOnly ? undefined : device.ip].filter(Boolean).join(' · ');
-              const a11yLabel = isIpOnly ? displayName : `${displayName}, ${device.ip}`;
+              const metaText = [confidence.vendor, isIpOnly ? undefined : device.ip]
+                .filter(Boolean)
+                .join(' · ');
+
+              const a11yLabel = isIpOnly
+                ? displayName
+                : `${displayName}, ${device.ip}`;
               return (
                 <Pressable
                   key={device.ip}
