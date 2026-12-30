@@ -66,6 +66,7 @@ function flaggedHeadline(count: number): string {
 }
 
 function deviceName(device: NetworkDevice): string {
+  // Fallback to IP if hostname and manufacturer are unavailable
   return device.hostname || device.onvif?.details?.manufacturer || device.ip;
 }
 
