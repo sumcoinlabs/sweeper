@@ -5,8 +5,8 @@ describe('validateClaim', () => {
     expect(validateClaim({ claimantName: 'Test', address: '123', email: 'test@example.com' })).toHaveProperty('ok', false);
   });
 
-  it('returns false for a missing street number', () => {
-    expect(validateClaim({ claimantName: 'Test', address: 'Main Street', email: 'test@example.com' })).toHaveProperty('ok', false);
+  it('returns false for an empty address', () => {
+    expect(validateClaim({ claimantName: 'Test', address: '', email: 'test@example.com' })).toHaveProperty('ok', false);
   });
 
   it('returns false for a bad email', () => {

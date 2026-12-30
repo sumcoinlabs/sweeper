@@ -25,8 +25,8 @@ export async function fetchClaimConfig() {
 
 export function validateClaim(input: ClaimRequest) {
   const errors: Record<string, string> = {};
-  if (input.address.length < 8 || !/\d/.test(input.address)) {
-    errors.address = 'Address must be at least 8 characters and contain a street number';
+  if (input.address.length < 8) {
+    errors.address = 'Address must be at least 8 characters';
   }
   if (input.claimantName.length < 2) {
     errors.claimantName = 'Name must be at least 2 characters';
