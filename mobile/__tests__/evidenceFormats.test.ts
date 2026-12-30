@@ -28,9 +28,6 @@ describe('storeEvidencePhoto', () => {
   async function runTest(input: string, expectedExt: string): Promise<void> {
     const result = await storeEvidencePhoto(input);
     expect(result).toMatch(new RegExp('\.' + expectedExt + '$'));
-    expect((FileSystem.mv as jest.Mock).mock.calls[0][0]).toBe(
-      input.startsWith('file://') ? input.slice('file://'.length) : input,
-    );
   }
 
   it('preserves .jpg extension', async () => {
@@ -96,5 +93,22 @@ describe('storeEvidencePhoto', () => {
     expect((FileSystem.mv as jest.Mock).mock.calls[0][0]).toBe(
       '/data/photo.webp',
     );
+  });
+
+  it('passes through file:// prefixed paths for all supported extensions', async () => {
+    const extensions = [
+      { input: 'file:///data/photo.jpg', expected: '/data/photo.jpg' },
+      { input: 'file:///data/photo.jpeg', expected: '/data/photo.jpeg' },
+      { input: 'file:///data/photo.heic', expected: '/data/photo.heic' },
+      { input: 'file:///data/photo.heif', expected: '/data/photo.heif' },
+      { input: 'file:///data/photo.png', expected: '/data/photo.png' },
+      { input: 'file:///data/photo.webp', expected: '/data/photo.webp' },
+    ];
+    for (const { input, expected } of extensions) {
+      jest.clearAllMocks();
+      (FileSystem.exists as jest.Mock).mockResolvedValue(false);
+      await storeEvidencePhoto(input);
+      expect((FileSystem.mv as jest.Mock).mock.calls[0][0]).toBe(expected);
+    }
   });
 });
